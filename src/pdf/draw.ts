@@ -11,6 +11,8 @@ import type { Code128Bars } from './barcode/code128'
 import type { QrMatrix } from './barcode/qr'
 import { baseDocument } from './base-document'
 import { toWinAnsi, STANDARD_FONTS, type StandardFont } from './fonts'
+import type { PdfImage } from './image'
+import { imageBytesOf } from './image-store'
 import { assertStandardFontIntact, isolated, useStandardFont } from './state'
 import { MAX_COORDINATE_PT, ptToCm } from './units'
 
@@ -75,6 +77,40 @@ export function drawBars(doc: PDFKit.PDFDocument, bars: Code128Bars, boxIn: PdfB
     doc.fill()
     return Object.freeze({ modulePt: module, moduleCm: ptToCm(module) })
   }, { who: 'drawBars' })
+}
+
+export interface DrawnImage { readonly x: number; readonly y: number; readonly widthPt: number; readonly heightPt: number }
+/** A imagem aberta no pdfkit POR DOCUMENTO (o pdfkit só guarda em cache fonte em texto; com bytes embutiria a imagem de novo a cada folha). */
+const OPENED = new WeakMap<object, WeakMap<object, unknown>>()
+
+/**
+ * Imagem (lida por `readImage`) numa caixa, ENCAIXADA: a maior escala que cabe, proporcional, sem distorcer nem recortar (recortar pediria
+ * `clip`). `align` é horizontal (`start`/`center`/`end`, padrão `center`); na vertical fica centrada. Devolve a posição e o tamanho efetivos — o
+ * dpi mínimo é da família. Imagem que não saiu de `readImage` é recusada. A mesma imagem em várias folhas é embutida UMA vez por documento.
+ */
+export function drawImage(doc: PDFKit.PDFDocument, imageIn: PdfImage, boxIn: PdfBox, optsIn: { readonly align?: 'start' | 'center' | 'end' } = {}): DrawnImage {
+  baseDocument(doc)
+  if (!imageBytesOf(imageIn)) throw new RangeError('base de PDF: imagem inválida (só a que saiu de readImage)')
+  const image = imageIn
+  const box = boxIn && typeof boxIn === 'object' ? Object.freeze({ ...boxIn }) : boxIn   // lidas UMA vez (R7-L5)
+  const opts = Object.freeze({ ...(optsIn ?? {}) })
+  assertBox(box, 'da imagem')
+  const align = opts.align ?? 'center'
+  if (align !== 'start' && align !== 'center' && align !== 'end') throw new RangeError('base de PDF: alinhamento da imagem inválido')
+  const scale = Math.min(box.width / image.widthPx, box.height / image.heightPx)
+  const widthPt = image.widthPx * scale
+  const heightPt = image.heightPx * scale
+  const x = align === 'start' ? box.x : align === 'end' ? box.x + box.width - widthPt : box.x + (box.width - widthPt) / 2
+  const y = box.y + (box.height - heightPt) / 2
+  return isolated(doc, () => {
+    let perDoc = OPENED.get(doc)
+    if (!perDoc) { perDoc = new WeakMap(); OPENED.set(doc, perDoc) }
+    let opened = perDoc.get(image)
+    if (!opened) { opened = (doc as unknown as { openImage(src: Uint8Array): unknown }).openImage(imageBytesOf(image)!); perDoc.set(image, opened) }   // a cópia só quando falta no cache do documento
+    doc.fillOpacity(1)   // a opacidade que a família deixou não vale para a imagem (a mesma classe do N1 das barras — gate adversarial M1)
+    doc.image(opened as any, x, y, { width: widthPt, height: heightPt })
+    return Object.freeze({ x, y, widthPt, heightPt })
+  }, { who: 'drawImage' })
 }
 
 /** QR (ou outra matriz) num quadrado de lado `size` — só o símbolo; a zona de silêncio em volta é do layout. Módulos contíguos da linha viram um retângulo só. */

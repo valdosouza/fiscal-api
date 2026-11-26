@@ -1,8 +1,9 @@
 // CERCA DA FAMÍLIA DO DANFE (fiscal-api:PDF.E2.P1 — D-NE126, D-NE129, D-NE130, D-NE142; prompt da NF-e §14.9 a §14.19) — peça de TESTE pura,
 // por AST. A família escreve e mede texto SÓ pelas portas da base (`writeText`/`measureText` — WinAnsi, papel do registro DA BASE, linha
 // única, cadeia aberta, texto vazio) e desenha sem quebrar o contrato do `sheetStart` e da passada por folha. O que ela barra:
-//   (a) `doc.text`, `doc.list`, `doc.table` e `doc.font` como CHAMADA — direta, embrulhada (`(doc.text as F)(…)`, `(0, doc.text)(…)`, `doc.text!(…)`), por
-//       template marcado, por `.call`/`.apply`/`.bind` ou como callback com o próprio dono (`forEach(doc.text, doc)`) (D-NE126/D-NE129). TODO
+//   (a) `doc.text`, `doc.list`, `doc.table`, `doc.font` e `doc.image` como CHAMADA — direta, embrulhada (`(doc.text as F)(…)`, `(0, doc.text)(…)`, `doc.text!(…)`), por
+//       template marcado, por `.call`/`.apply`/`.bind` ou como callback com o próprio dono (`forEach(doc.text, doc)`) (D-NE126/D-NE129). `doc.image` entrou na FAMILIA.E5.P8 (S8): a imagem só pela porta `drawImage` da base (bytes validados, caixa encaixada, um
+//       XObject por documento); o `doc.image` cru lê arquivo/URL, aplica a orientação EXIF e infla PNG sem teto. TODO
 //       `doc.font(…)`, inclusive com o nome de um papel — a família não precisa dele: as portas põem a fonte do papel (Valdo 2026-11-21:
 //       "Barrar todo doc.font", e "Só a chamada": ler o campo `font` de um dado, como o `WatermarkStyle.font` da base, passa);
 //   (b) as medidas cruas (`heightOfString`/`widthOfString`) e `registerFont` em QUALQUER referência de propriedade (papel só por
@@ -32,7 +33,7 @@
 import ts from 'typescript'
 
 /** (a) Barrados como CHAMADA. */
-export const CALL_BANNED = Object.freeze(['text', 'list', 'table', 'font'] as const)
+export const CALL_BANNED = Object.freeze(['text', 'list', 'table', 'font', 'image', 'openImage'] as const)
 /** (b) Barrados em qualquer referência de propriedade. */
 export const PROPERTY_BANNED = Object.freeze(['heightOfString', 'widthOfString', 'registerFont'] as const)
 /** (c) Barrados como TEXTO em colchete, chave computada ou `Reflect.*`. */

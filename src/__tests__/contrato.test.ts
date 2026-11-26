@@ -323,6 +323,8 @@ describe('CERCA do núcleo cego (D-F10 / critério §12.8-1)', () => {
     'http/http.ts': 'local: origens permitidas do CORS',
     'secret/cipher.ts': 'local: anel de chaves-mestras do processo',
     'auth/product-jwt.ts': 'local: chaves públicas do verificador',
+    'pdf/image-store.ts': 'P8 (D-NE241): WeakMap imagem lida → bytes reconstruídos, por identidade do objeto que `readImage` fabrica — dado, não controle (nenhuma trava, rodízio nem estado de processo)',
+    'pdf/draw.ts': 'P8 (D-NE241): WeakMap documento → imagens já abertas no pdfkit DAQUELE documento (o pdfkit não guarda em cache fonte que não é texto) — morre com o documento, nenhuma coleção global',
     'erp/invoice-tx.ts': 'D-NE81 (Valdo, gates da parte 2): WeakSet dos InvoiceTx EMITIDOS e abertos — identidade, não controle (a trava é o FOR UPDATE no banco)',
   }
   it('nenhum Map/Set (nem WeakMap/WeakSet) de CONTROLE em memória fora dos detentores de DADO declarados (com e sem genérico explícito)', () => {

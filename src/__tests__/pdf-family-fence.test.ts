@@ -51,6 +51,30 @@ describe('PDF.E2.P1.T1 — a cerca da família do DANFE barra', () => {
     expect(cases.map(([c]) => [c, rules(c)])).toEqual(cases)
   })
 
+  it('(a) `doc.image(…)` como chamada — FAMILIA.E5.P8 (S8): a imagem só pela porta `drawImage` da base', () => {
+    const cases: [string, FenceRule[]][] = [
+      ["doc.image(logo, 10, 10, { fit: [50, 50] })", ['a']],
+      ["doc.image('logo.png', 0, 0)", ['a']],
+      ["(doc.image as any)(buf, 0, 0)", ['a']],
+      ["doc.image.call(doc, buf, 0, 0)", ['a']],
+      ["doc.image!(buf, 0, 0)", ['a']],
+      ["doc.save(); doc.rect(0, 0, 9, 9).clip(); doc.image(buf, 0, 0); doc.restore()", ['a']],
+      ["doc.openImage('/etc/logo.png')", ['a']],
+      ["doc.openImage(buf).width", ['a']],
+    ]
+    expect(cases.map(([c]) => [c, rules(c)])).toEqual(cases)
+    for (const c of ["doc['image'](buf, 0, 0)", "const { ['image']: i } = doc", "Reflect.apply(doc.image, doc, [buf, 0, 0])"]) {
+      expect([c, rules(c).length > 0]).toEqual([c, true])
+    }
+  })
+
+  it('`drawImage` e ler o campo `image` de um dado passam (a porta da base é o caminho)', () => {
+    for (const c of ['drawImage(doc, logo, { x: 0, y: 0, width: 50, height: 20 }, { align: "start" })', 'const img = readImage(bytes)', 'const i = estilo.image',
+      'const { image, x } = configuracaoDe(emitente)']) {
+      expect([c, pdfFamilyViolations(c)]).toEqual([c, []])
+    }
+  })
+
   it('"Só a chamada": ler o campo `font` de um dado passa (o `WatermarkStyle.font` da própria base, um estilo da família)', () => {
     for (const c of ["drawWatermark(doc, 'HOMOLOGACAO', { font: MARCA.font, sizePt: 60 })", 'const f = ESTILOS.titulo.font',
       'const { font, sizePt } = estiloDe(campo)']) {

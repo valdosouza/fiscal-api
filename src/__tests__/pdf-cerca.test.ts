@@ -42,12 +42,13 @@ describe('NE-1b — cercas da base de PDF', () => {
   const ALL = walk(SRC)
   const PDF_FILES = ALL.filter(f => f.startsWith(PDF_DIR + path.sep) || f === path.join(SRC, 'pdf.ts'))
 
-  it('a base é cega ao fisco: `pdf.ts` e `src/pdf/**` só importam dentro de `src/pdf/` + `pdfkit` + `bwip-js`', () => {
+  it('a base é cega ao fisco: `pdf.ts` e `src/pdf/**` só importam dentro de `src/pdf/` + `pdfkit` + `bwip-js` (+ `zlib` do Node só em `pdf/image.ts` — P8)', () => {
     expect(PDF_FILES.length).toBeGreaterThanOrEqual(7)
     const off: string[] = []
     for (const f of PDF_FILES) {
       for (const s of specifiers(f)) {
         if (s === 'pdfkit' || s === 'bwip-js') continue
+        if (s === 'zlib' && rel(f) === 'pdf/image.ts') continue   // P8: a leitura infla o IDAT do PNG com teto (nenhuma lib de imagem entra)
         const r = resolveRelative(f, s)
         if (!r || !(r.startsWith(PDF_DIR + path.sep))) off.push(`${rel(f)} → ${s}`)
       }
@@ -85,6 +86,6 @@ describe('NE-1b — cercas da base de PDF', () => {
 
   it('a superfície `fiscal-api/pdf` re-exporta as peças de desenho — a porta da lib (`barcode/lib`) fica de fora', () => {
     const exported = specifiers(path.join(SRC, 'pdf.ts'))
-    expect(exported).toEqual(['./pdf/units', './pdf/fonts', './pdf/pdf-writer', './pdf/draw', './pdf/barcode/code128', './pdf/barcode/qr'])
+    expect(exported).toEqual(['./pdf/units', './pdf/fonts', './pdf/pdf-writer', './pdf/draw', './pdf/barcode/code128', './pdf/barcode/qr', './pdf/image'])
   })
 })

@@ -151,10 +151,10 @@ describe('PDF.E2.P1 gate adversarial — T2: o writeText novo é IGUAL ao de af3
 // T1 — a cerca: o código plausível do DANFE passa; o código cru é visto
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 describe('PDF.E2.P1 gate adversarial — T1: código plausível do DANFE pelas portas da base passa limpo (sem falso positivo)', () => {
-  it('grid de itens, canhoto girado, logotipo recortado, QR, código de barras, marca d\'água, cabeçalho por folha e passada', () => {
+  it('grid de itens, canhoto girado, logotipo encaixado pela porta de imagem, QR, código de barras, marca d\'água, cabeçalho por folha e passada', () => {
     const danfe = `
-      import { createPdf, writeText, measureText, drawBars, drawMatrix, drawWatermark, code128Bars, code128Symbols, qrMatrix, cmToPt,
-        type PdfWriter, type WatermarkStyle } from 'fiscal-api/pdf'
+      import { createPdf, writeText, measureText, drawBars, drawMatrix, drawWatermark, drawImage, code128Bars, code128Symbols, qrMatrix, cmToPt,
+        type PdfWriter, type WatermarkStyle, type PdfImage } from 'fiscal-api/pdf'
       const MARCA: WatermarkStyle = { font: 'Helvetica-Bold', sizePt: 60, opacity: 0.2, color: '#999' }
       export function canhoto(doc: PDFKit.PDFDocument, x: number, y: number, emitente: string): void {
         const largura = measureText(doc, 'rotulo', 'RECEBEMOS DE ' + emitente, { sizePt: 6, width: 400 }).width + 1
@@ -164,12 +164,9 @@ describe('PDF.E2.P1 gate adversarial — T1: código plausível do DANFE pelas p
           writeText(doc, 'rotulo', 'RECEBEMOS DE ' + emitente, { x, y, sizePt: 6, lineBreak: false, width: largura })
         } finally { doc.restore() }
       }
-      function logo(doc: PDFKit.PDFDocument, img: Buffer | null, box: { x: number; y: number; w: number; h: number }): void {
+      function logo(doc: PDFKit.PDFDocument, img: PdfImage | null, box: { x: number; y: number; w: number; h: number }): void {
         if (!img) return
-        doc.save()
-        doc.rect(box.x, box.y, box.w, box.h).clip()
-        doc.image(img, box.x, box.y, { fit: [box.w, box.h], align: 'center', valign: 'center' })
-        doc.restore()
+        drawImage(doc, img, { x: box.x, y: box.y, width: box.w, height: box.h })   // a porta da base (P8): encaixa sem recortar
       }
       export function itens(doc: PDFKit.PDFDocument, linhas: readonly { cod: string; desc: string; qtd: string }[], limite: number): number {
         const COLUNAS = [{ campo: 'cod', x: 10, w: 60 }, { campo: 'desc', x: 72, w: 200 }, { campo: 'qtd', x: 274, w: 40 }] as const
