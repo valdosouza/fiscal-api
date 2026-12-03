@@ -16,10 +16,12 @@ const read = (f: string) => fs.readFileSync(f, 'utf8')
  * O predicado da cerca da F2a: o spec `<arquivo>: <módulo>` de um import do setes-api é permitido? `fiscal-api/reading` e as peças puras
  * `fiscal-api/federal-id` (D-CJ2) e `fiscal-api/ibscbs-assessment` (D-IB129 — a regra da opção de apuração e o contrato da view, também
  * no teste DDL do setes-api) e `fiscal-api/merchandise-total` (D-NE215 — a fórmula do vNF que o ERP usa para cunhar) em qualquer arquivo; `fiscal-api/access` só no adaptador `@shared/access` (D-AU6). O barrel e os outros
- * subpaths, nunca.
+ * subpaths, nunca. CAMPOS.E1.P1 (D-CF6/D-CF10, S3 da ficha): + `fiscal-api/fields` (a regra pura do motor de campos) em qualquer arquivo, como as
+ * outras peças puras — o `access` é preso ao adaptador porque lê o banco; o `fields` não lê nada.
  */
 const f2aSpecAllowed = (s: string): boolean => s.endsWith(': fiscal-api/reading') || s.endsWith(': fiscal-api/federal-id')
-  || s.endsWith(': fiscal-api/ibscbs-assessment') || s.endsWith(': fiscal-api/merchandise-total') || /(?:^|[\\/])src[\\/]shared[\\/]access[\\/]index\.ts: fiscal-api\/access$/.test(s)
+  || s.endsWith(': fiscal-api/ibscbs-assessment') || s.endsWith(': fiscal-api/merchandise-total') || s.endsWith(': fiscal-api/fields')
+  || /(?:^|[\\/])src[\\/]shared[\\/]access[\\/]index\.ts: fiscal-api\/access$/.test(s)
 
 /** O lado de ESCRITA do núcleo — nada disto pode sair pela superfície de leitura. */
 const WRITE_SIDE = [
@@ -95,7 +97,10 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
     // escrita; vira `auth-api/access` na A2)
     // D-IB128/D-IB129 (fase IBS/CBS, 2026-11-18): o 5º subpath é a opção de apuração do IBS/CBS — peça PURA (regra de leitura + contrato da view)
     // D-NE215 (NE-4, 2026-11-22 — FAMILIA.E5.P4.T2): o 6º subpath é a fórmula do vNF — peça PURA, lida pelo ERP (cunha) e pela nfe-api (confere)
-    expect(Object.keys(pkg.exports).sort()).toEqual(['.', './access', './federal-id', './ibscbs-assessment', './merchandise-total', './package.json', './pdf', './reading'])
+    // D-CF6/D-CF10 (CAMPOS.E1.P1, 2026-12-02): o 7º subpath é a regra pura do motor de campos — fora do índice principal e do `reading`
+    expect(Object.keys(pkg.exports).sort()).toEqual(['.', './access', './federal-id', './fields', './ibscbs-assessment', './merchandise-total', './package.json', './pdf', './reading'])
+    expect(pkg.exports['./fields']).toEqual({ types: './dist/fields.d.ts', default: './dist/fields.js' })
+    expect(pkg.typesVersions['*'].fields).toEqual(['dist/fields.d.ts'])
     expect(pkg.exports['./merchandise-total']).toEqual({ types: './dist/merchandise-total.d.ts', default: './dist/merchandise-total.js' })
     expect(pkg.typesVersions['*']['merchandise-total']).toEqual(['dist/merchandise-total.d.ts'])
     expect(pkg.exports['./ibscbs-assessment']).toEqual({ types: './dist/ibscbs-assessment.d.ts', default: './dist/ibscbs-assessment.js' })
@@ -121,19 +126,21 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
     // por linha com OU sem \r — num checkout do Windows (core.autocrlf) o fonte vem em CRLF (achado na janela D-NE123)
     expect(read(path.join(SRC, 'pdf.ts')).split(/\r?\n/)[0]).toBe('/// <reference types="pdfkit" preserve="true" />')
   })
-  it('o predicado da cerca da F2a, com specs sintéticos: reading, federal-id e ibscbs-assessment em qualquer arquivo; access só no adaptador', () => {
+  it('o predicado da cerca da F2a, com specs sintéticos: reading, federal-id, ibscbs-assessment, merchandise-total e fields em qualquer arquivo; access só no adaptador', () => {
     const ok = ['src/x/y.ts: fiscal-api/reading', 'src/x/y.ts: fiscal-api/federal-id', 'src/shared/ibscbs-assessment/index.ts: fiscal-api/ibscbs-assessment',
       'src/__tests__/ibscbs-assessment-view-ddl.test.ts: fiscal-api/ibscbs-assessment', 'src/shared/access/index.ts: fiscal-api/access',
       'src/shared/merchandise-total/index.ts: fiscal-api/merchandise-total',
+      'src/shared/field-config/field-config.service.ts: fiscal-api/fields', 'src/__tests__/field-config.test.ts: fiscal-api/fields',
       'src\\shared\\access\\index.ts: fiscal-api/access']
     const refused = ['src/x/y.ts: fiscal-api', 'src/x/y.ts: fiscal-api/pdf', 'src/x/y.ts: fiscal-api/access', 'src/x/y.ts: fiscal-api/ibscbs-assessment/x', 'src/x/y.ts: fiscal-api/merchandise-total/merchandise-total',
+      'src/x/y.ts: fiscal-api/fields/fields', 'src/x/y.ts: fiscal-api/dist/fields', 'src/x/y.ts: fiscal-api/fields/', 'src/x/y.ts: fiscal-api/fieldsx',
       'src/x/y.ts: fiscal-api/dist/ibscbs-assessment', 'src/shared/ibscbs-assessment/index.ts: fiscal-api',
       // gate adversarial de 2026-11-18 (L5): o adaptador é o `src/shared/access/index.ts`, não qualquer `…shared/access/index.ts`
       'src/modules/notshared/access/index.ts: fiscal-api/access', 'src/x/myshared/access/index.ts: fiscal-api/access']
     for (const s of ok) expect([s, f2aSpecAllowed(s)]).toEqual([s, true])
     for (const s of refused) expect([s, f2aSpecAllowed(s)]).toEqual([s, false])
   })
-  it('CERCA da F2a: o setes-api só importa `fiscal-api/reading`, `fiscal-api/federal-id` (D-CJ2 — peça pura), `fiscal-api/ibscbs-assessment` (D-IB129 — peça pura) e, só no adaptador, `fiscal-api/access` (D-AU6)', () => {
+  it('CERCA da F2a: o setes-api só importa `fiscal-api/reading`, as peças puras `fiscal-api/federal-id` (D-CJ2), `fiscal-api/ibscbs-assessment` (D-IB129), `fiscal-api/merchandise-total` (D-NE215) e `fiscal-api/fields` (D-CF6/D-CF10) e, só no adaptador, `fiscal-api/access` (D-AU6)', () => {
     const root = setesApiPath('src')                                        // D-F117: a worktree da F2a (ou a árvore viva) — tem de existir
     const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(d =>
       d.isDirectory() ? (d.name === 'node_modules' ? [] : walk(path.join(dir, d.name))) : /\.(?:ts|js)$/.test(d.name) ? [path.join(dir, d.name)] : [])
@@ -142,10 +149,14 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
       const code = read(f)
       if (!code.includes('fiscal-api')) continue
       const sf = ts.createSourceFile(f, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+      // gate adversarial do CAMPOS.E1.P1 (2026-12-02): também `import x = require()`, `typeof import()` e o texto entre crases
+      const fixed = (e: ts.Node | undefined): string | null => e && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) ? e.text : null
       const visit = (n: ts.Node): void => {
-        const spec = (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier) ? n.moduleSpecifier.text
+        const spec = (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier ? fixed(n.moduleSpecifier)
+          : ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference) ? fixed(n.moduleReference.expression)
+          : ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) ? fixed(n.argument.literal)
           : ts.isCallExpression(n) && (n.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(n.expression) && n.expression.text === 'require'))
-            && n.arguments[0] && ts.isStringLiteral(n.arguments[0]) ? n.arguments[0].text : null
+            ? fixed(n.arguments[0]) : null
         if (spec && /^fiscal-api(?:\/|$)/.test(spec)) specs.push(`${relWorkspace(f)}: ${spec}`)
         ts.forEachChild(n, visit)
       }

@@ -36,6 +36,9 @@ O núcleo guarda o que é COMUM às famílias:
 - **conta de envio de e-mail** do estabelecimento (`tb_establishment_smtp_credential`, migration 009 — D-NE236, FAMILIA.E5.P7): a credencial
   SMTP do cliente com a senha CIFRADA pelo cofre (`smtp-credential/`); o núcleo GUARDA, quem envia é a família (D-NE261). O cofre tem DOIS
   donos de segredo (`secret/sealed-stores.ts`: o A1 e a senha SMTP) — a rotação completa da chave-mestra é `rotateStoredKeys`
+- **regra pura do motor de campos** (`fields/`, subpath `fiscal-api/fields` — D-CF6/D-CF10, CAMPOS.E1.P1, pacote 5.4.0): o catálogo
+  técnico apertado pelo ajuste do cliente e a conferência do salvar, sem banco, HTTP nem tipo de token — NÃO é fiscal e não sai pelo índice
+  principal. Só o setes-api a consome: a auth-api não importa o núcleo (PM-3 dela) e na A2 a peça passa a `auth-api/fields` sem mudar a forma
 - storage do XML (filesystem no dev; backend de produção na F3)
 - autenticação pelo **JWT do produto** (RS256, só chave pública — D-F13)
 - base da **fonte de fatos Gestão 2027** (leitura SÓ-SELECT de `setes_central`/`setes_*` — D-F10/D-F15)
