@@ -42,7 +42,10 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
     // FAMILIA.E5.P3 (janela da NE-6 — D-NE158/D-NE161/D-NE170): + a leitura da NF-e, as faixas retiradas e a habilitação (as duas, lista explícita)
     expect(froms).toEqual(['* ./voice/kinds', '{} ./voice/reading', 'type ./voice/reading', '* ./voice/family-reader', '{} ./voice/families/service',
       'type ./voice/families/service', '* ./voice/families', '* ./voice/families/merchandise', '* ./ref/invoice-ref',
-      '{} ./numbering/withdrawn-ranges', 'type ./numbering/withdrawn-ranges', '{} ./establishment/issuer-view', 'type ./establishment/issuer-view'])
+      '{} ./numbering/withdrawn-ranges', 'type ./numbering/withdrawn-ranges',
+      // FAMILIA.E5.P9 (PM-14, NFE-API#9): + as faixas inutilizadas que o fisco aceitou (lista explícita; o SQL cru fica fora)
+      '{} ./numbering/voided-ranges', 'type ./numbering/voided-ranges',
+      '{} ./establishment/issuer-view', 'type ./establishment/issuer-view'])
     // e esses módulos não puxam o lado de escrita por dentro (só a peça do conjunto imutável fora deles)
     const imports = (rel: string) => [...read(path.join(SRC, rel)).matchAll(/from '([^']+)'/g)].map(m => m[1])
     const ALLOWED: Record<string, string[]> = {
@@ -58,6 +61,8 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
       'ref/invoice-ref.ts': [],
       // FAMILIA.E5.P3: as duas peças de leitura da numeração e da habilitação — só o catálogo dos modelos e TIPOS da voz
       'numbering/withdrawn-ranges.ts': ['../establishment/issuer-models', '../voice/kinds', '../voice/family-reader'],
+      // FAMILIA.E5.P9: a peça irmã reusa o eixo e o domínio dos modelos das faixas retiradas — e nada do lado de escrita
+      'numbering/voided-ranges.ts': ['./withdrawn-ranges', '../establishment/issuer-models', '../voice/kinds', '../voice/family-reader'],
       'establishment/issuer-view.ts': ['./issuer-models', '../voice/kinds', '../voice/family-reader'],
       'establishment/issuer-models.ts': ['../ref/invoice-ref'],
     }
@@ -72,7 +77,9 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
     for (const n of ['VOICE_READINGS', 'SERVICE_VOICE_READING', 'isLiveTransmission', 'isFiscalRecord', 'currentOf', 'localCancelPending', 'invoiceRef', 'KIND_CLASS',
       'readFamilyTransmissions', 'readFamilyTransmissionsMany', 'reconfirmationVerdict',
       // FAMILIA.E5.P3 (janela da NE-6): a leitura da NF-e, as faixas retiradas e a habilitação (o número do 55 nasce na nfe-api — D-NE257)
-      'MERCHANDISE_VOICE_READING', 'readWithdrawnRanges', 'assertWithdrawnRangesViewReadable', 'readIssuerView', 'assertIssuerViewReadable']) {
+      'MERCHANDISE_VOICE_READING', 'readWithdrawnRanges', 'assertWithdrawnRangesViewReadable', 'readIssuerView', 'assertIssuerViewReadable',
+      // FAMILIA.E5.P9: as faixas inutilizadas que o fisco aceitou (o ERP web copia — D-NE259)
+      'VOIDED_RANGES_VIEW', 'mapVoidedRange', 'readVoidedRanges', 'assertVoidedRangesViewReadable']) {
       expect([n, n in reading]).toEqual([n, true])
     }
     // D-NE66 (b) (executada na F2a): o SQL cru da view deixou de ser caminho PÚBLICO — nem a superfície nem o barrel o exportam
@@ -81,9 +88,11 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
   it('gates da A1 da F2a: a superfície = o que os módulos exportam MENOS a lista de FORA (SELECT cru — F2A1-04; o booleano da prova — D-F118; a guarda interna) — export NOVO num módulo quebra esta cerca até alguém decidir se entra; os de fora seguem no barrel', async () => {
     // FAMILIA.E5.P3: + o SQL cru das duas peças novas (F2A1-04; molde D-NE66 (b)) — fora da superfície, DENTRO do barrel
     const OUT = ['familyViewSelect', 'transmissionViewSelect', 'reconfirmationProven', 'assertOneInvoiceLife',
-      'withdrawnRangesSelect', 'withdrawnRangesQuery', 'issuerViewSelect', 'issuerViewQuery']
+      'withdrawnRangesSelect', 'withdrawnRangesQuery', 'issuerViewSelect', 'issuerViewQuery',
+      // FAMILIA.E5.P9: o SQL cru da peça das faixas inutilizadas aceitas
+      'voidedRangesSelect', 'voidedRangesQuery']
     const mods = await Promise.all(['../voice/kinds', '../voice/reading', '../voice/family-reader', '../voice/families/service', '../voice/families',
-      '../voice/families/merchandise', '../ref/invoice-ref', '../numbering/withdrawn-ranges', '../establishment/issuer-view']
+      '../voice/families/merchandise', '../ref/invoice-ref', '../numbering/withdrawn-ranges', '../numbering/voided-ranges', '../establishment/issuer-view']
       .map(m => import(m)))
     const expected = [...new Set(mods.flatMap(m => Object.keys(m)))].filter(n => !OUT.includes(n)).sort()
     expect(Object.keys(reading).sort()).toEqual(expected)

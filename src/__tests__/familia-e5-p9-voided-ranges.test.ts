@@ -105,3 +105,14 @@ describe('a leitura e a sonda do boot', () => {
     expect(code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')).not.toMatch(/\btb_invoice_number_void\b/)
   })
 })
+
+describe('a superfície `fiscal-api/reading`', () => {
+  it('o leitor, o mapa, a sonda e a constante saem pela superfície; o SQL cru fica só no barrel (F2A1-04); o leitor das faixas retiradas segue lá', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const reading = require('../reading'), barrel = require('../index')
+    for (const n of ['VOIDED_RANGES_VIEW', 'mapVoidedRange', 'readVoidedRanges', 'assertVoidedRangesViewReadable', 'readWithdrawnRanges', 'mapWithdrawnRange']) {
+      expect([n, n in reading]).toEqual([n, true])
+    }
+    for (const n of ['voidedRangesSelect', 'voidedRangesQuery']) expect([n, n in reading, n in barrel]).toEqual([n, false, true])
+  })
+})

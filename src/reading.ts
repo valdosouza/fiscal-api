@@ -22,6 +22,11 @@
  * no núcleo — o lado de ESCRITA (`numbering/number-sequence`) NÃO entra aqui. As faixas seguem publicadas; a tabela de controle de notas do
  * ERP web copia as inutilizações do banco fiscal (D-NE259) e pode usá-las — por onde a cópia lê é da ficha do setes-api.
  *
+ * FAMILIA.E5.P9 (PM-14, D-NE301, contrato `NFE-API#9`; pacote 6.1.0): entram as faixas INUTILIZADAS que o fisco aceitou
+ * (`numbering/voided-ranges` — 102 ou 563, com a data da resposta só no 102 e o protocolo), para o ERP web copiar à tabela de controle de
+ * sequência só com o aceite (D-NE259). A peça das faixas retiradas segue como está; o SQL cru da nova (`voidedRangesSelect`/
+ * `voidedRangesQuery`) fica FORA, no barrel (F2A1-04).
+ *
  * CERCA (`ne1a-superficie.test.ts`): a lista daqui = o que os módulos exportam MENOS a lista de fora (export novo num módulo quebra a cerca até
  * alguém decidir se entra); nada do lado de escrita aparece nela; o setes-api só importa `fiscal-api/reading`.
  */
@@ -48,5 +53,7 @@ export {
   WITHDRAWN_RANGES_VIEW, WITHDRAWN_RANGE_MODELS, mapWithdrawnRange, readWithdrawnRanges, assertWithdrawnRangesViewReadable,
 } from './numbering/withdrawn-ranges'
 export type { WithdrawnRange, WithdrawnRangeScope } from './numbering/withdrawn-ranges'
+export { VOIDED_RANGES_VIEW, mapVoidedRange, readVoidedRanges, assertVoidedRangesViewReadable } from './numbering/voided-ranges'
+export type { VoidedRange } from './numbering/voided-ranges'
 export { ISSUER_VIEW, mapIssuerView, readIssuerView, assertIssuerViewReadable } from './establishment/issuer-view'
 export type { IssuerView, IssuerViewScope } from './establishment/issuer-view'
