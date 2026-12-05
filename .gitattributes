@@ -3,3 +3,6 @@
 # peças): com `core.autocrlf=true` o `dist` levava `\r\n` dentro do SQL, numa máquina Linux levaria `\n`. LF no disco para TUDO o que é
 # texto; o fim de linha que o `tsc` escreve entre comandos sai LF pelo `newLine` do `tsconfig.build.json`.
 * text=auto eol=lf
+
+# O tarball do setes-db (embutido no pacote do núcleo, NUCLEO.E8.P1) é binário: nunca normalizar fim de linha.
+vendor/*.tgz binary
