@@ -97,6 +97,9 @@ export * from './erp/invoice-tx'
 // NUMERAÇÃO (NE-2 — D-NE161): faixas RETIRADAS da numeração do 55/65 (fato NOSSO, não voz) — peça própria, fora do catálogo da voz; em
 // `fiscal-api/reading` desde a janela da NE-6 (FAMILIA.E5.P3 — o SQL cru só aqui)
 export * from './numbering/withdrawn-ranges'
+// FAMILIA.E5.P9 (PM-14, D-NE301, NFE-API#9): as faixas INUTILIZADAS que o fisco aceitou (102 ou 563) — peça irmã, só aditiva; em
+// `fiscal-api/reading` para o ERP web copiar à tabela de controle de sequência (D-NE259), com o SQL cru só aqui
+export * from './numbering/voided-ranges'
 // FAMILIA.E5.P5 (D-NE255/D-NE257): o ÚLTIMO NÚMERO da NF-e por série e ambiente — lado de ESCRITA, só aqui no barrel (fora de `reading`)
 export * from './numbering/number-sequence'
 

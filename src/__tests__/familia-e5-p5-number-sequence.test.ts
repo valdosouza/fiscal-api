@@ -227,12 +227,13 @@ describe('superfície — lado de escrita só no barrel', () => {
 // ---------------------------------------------------------------- T2: os textos antigos deixam de dizer que o ERP web cunha o número
 describe('cerca de texto — a D-NE257 trocou a D-F21 no ponto do número', () => {
   const SRC = path.resolve(__dirname, '..')
-  const FILES = ['numbering/withdrawn-ranges.ts', 'establishment/issuer-view.ts', 'reading.ts', 'establishment/establishment.ts', 'index.ts']
+  // FAMILIA.E5.P9: + a peça das faixas inutilizadas aceitas (leitura)
+  const FILES = ['numbering/withdrawn-ranges.ts', 'numbering/voided-ranges.ts', 'establishment/issuer-view.ts', 'reading.ts', 'establishment/establishment.ts', 'index.ts']
   const lines = (rel: string) => fs.readFileSync(path.join(SRC, rel), 'utf8').split(/\r?\n/)
 
   // nas quatro peças de LEITURA a raiz "cunh" some inteira (pega "cunhador" e "1ª cunhagem", que não traziam "ERP" na linha); em
   // `establishment.ts` o nDPS da NFS-e segue sendo cunhado pelo núcleo — lá a cerca só recusa "cunh" ligado ao ERP/setes-api
-  const READ_SIDE = ['numbering/withdrawn-ranges.ts', 'establishment/issuer-view.ts', 'reading.ts', 'index.ts']
+  const READ_SIDE = ['numbering/withdrawn-ranges.ts', 'numbering/voided-ranges.ts', 'establishment/issuer-view.ts', 'reading.ts', 'index.ts']
   /** A linha diz que o ERP web cunha/gera o número do 55? (`rel` decide a régua: peça de leitura ou o resto) */
   const offends = (rel: string, line: string): boolean => {
     const minting = /cunh/i.test(line) && (READ_SIDE.includes(rel) || (/\b(ERP|setes-api)\b/i.test(line) && !/D-NE257/.test(line)))

@@ -6,7 +6,8 @@
  *      banco (D-F7) segue a do núcleo, com a mensagem de sempre;
  *  (b) a superfície (R6 e a condição 4 do parecer `projetos/fiscal-api/GERAL/parecer-conceito-nucleo-e8-p1-setes-db-embutido.md`): os três
  *      arquivos reexportam POR NOME só o que já exportavam, e o índice inteiro tem EXATAMENTE os nomes da 5.5.0 — nenhum sai, nenhum nome
- *      só do `setes-db` entra;
+ *      só do `setes-db` entra (desde o FAMILIA.E5.P9, pacote 6.1.0: os da 5.5.0 MAIS os seis do leitor das faixas inutilizadas aceitas,
+ *      lista à parte — a da 5.5.0 fica como foi tirada);
  *  (c) o alarme da conexão destruída chega ao logger do núcleo, com a frase de sempre;
  *  (d) as migrations do núcleo passam na conferência da biblioteca.
  */
@@ -208,8 +209,8 @@ describe('(b) superfície — o núcleo reexporta POR NOME só o que já tinha; 
     for (const n of ['createStrictPool', 'installSessionInvariants', 'listMigrationFiles', 'assertAppliedMatchFiles', 'assertMigrationsUpToDate',
       'MIGRATIONS_TABLE_DDL', 'migrationsLockName', 'assertSafeIdentifier']) expect([n, core.includes(n)]).toEqual([n, false])
   })
-  it('o índice inteiro tem EXATAMENTE os nomes da 5.5.0 (e7a88be) — nenhum sai, nenhum entra', () => {
-    expect(Object.keys(require('../index')).sort()).toEqual(INDEX_KEYS_5_5_0)
+  it('o índice inteiro tem EXATAMENTE os nomes da 5.5.0 (e7a88be) mais os do FAMILIA.E5.P9 — nenhum sai, nada além disso entra', () => {
+    expect(Object.keys(require('../index')).sort()).toEqual([...INDEX_KEYS_5_5_0, ...INDEX_KEYS_FAMILIA_E5_P9].sort())
   })
 })
 
@@ -274,3 +275,8 @@ const INDEX_KEYS_5_5_0: string[] = [
   'todayIn', 'transmissionViewSelect', 'transport', 'unhandledOutcome', 'uploadCertificate', 'upsertIssuer', 'validateIssuerPair',
   'validatePrivateKeyPem', 'verifyStoredKeys', 'verifyXml', 'withInvoiceTx', 'withTransaction', 'withZoneWall', 'withdrawnRangesQuery',
   'withdrawnRangesSelect', 'writeIssuer', 'xmlElement', 'xmlGroup', 'xmlOptionalElement',]
+
+// FAMILIA.E5.P9 (PM-14, `NFE-API#9`; pacote 6.1.0): o leitor das faixas inutilizadas que o fisco aceitou (`numbering/voided-ranges`)
+const INDEX_KEYS_FAMILIA_E5_P9: string[] = [
+  'VOIDED_RANGES_VIEW', 'assertVoidedRangesViewReadable', 'mapVoidedRange', 'readVoidedRanges', 'voidedRangesQuery', 'voidedRangesSelect',
+]
