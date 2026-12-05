@@ -319,7 +319,6 @@ describe('CERCA do núcleo cego (D-F10 / critério §12.8-1)', () => {
     'transport/https-json.ts': 'constantes de códigos do Node/OpenSSL (TLS/credencial local)',
     'errors/ambiguous-cause.ts': 'constante: as causas fechadas do ambíguo',
     'util/readonly-set.ts': 'a peça do conjunto IMUTÁVEL (o Set interno não sai dela)',
-    'db/migrations.ts': 'local: versões já aplicadas no executor',
     'http/http.ts': 'local: origens permitidas do CORS',
     'secret/cipher.ts': 'local: anel de chaves-mestras do processo',
     'auth/product-jwt.ts': 'local: chaves públicas do verificador',

@@ -184,19 +184,39 @@ describe('D-NE172 — assertLengthRefused: o motor recusa o texto maior que a co
   })
 })
 
-describe('D-NE172 — cerca: nenhum código do núcleo mexe no sql_mode fora do pool', () => {
-  it('só `db/pool.ts` e `db/migrations.ts` citam sql_mode no código (comentário não conta) — `SET [SESSION] sql_mode` ou `SET STATEMENT sql_mode=… FOR` desligaria o modo estrito sem o boot perceber', () => {
-    const fs = require('fs') as typeof import('fs')
-    const path = require('path') as typeof import('path')
-    const root = path.resolve(__dirname, '..')
+// PADROES_BANCO §11.11 (e), reapontada no NUCLEO.E8.P1 (R5 do parecer do `setes-db`; molde `auth-api/src/__tests__/sql-fence.test.ts`):
+// as duas portas da sessão da casa (o pool — D-NE172 — e o executor — D-NE173) moram no `setes-db`; o núcleo só as compõe
+describe('D-NE172 — cerca: o sql_mode da casa mora no setes-db; nenhum código do núcleo o toca', () => {
+  const fs = require('fs') as typeof import('fs')
+  const path = require('path') as typeof import('path')
+  const root = path.resolve(__dirname, '..')
+  // comentário vira ESPAÇO (gate adversarial MED-1: `SET/**/SQL_MODE=` virava `SETSQL_MODE`)
+  const code = (f: string) => fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ')
+  // a MESMA régua de antes (`/sql_mode/i`, qualquer caixa, qualquer forma: `SET SESSION SQL_MODE := …`, `SET@@SESSION.SQL_MODE=`,
+  // `SELECT @@SQL_MODE`, texto montado em pedaços), tirando SÓ os três NOMES reexportados da biblioteca, que não são SQL — reapontada,
+  // nunca enfraquecida (R5; gates socrático B1 e adversarial MED-1)
+  const touchesSqlMode = (c: string) =>
+    /sql_mode/i.test(c.replace(/\b(?:REQUIRED_SQL_MODE|SQL_MODES_STRIPPED_FROM_SESSION|FORBIDDEN_SQL_MODES)\b/g, ' '))
+  it('nenhum `src/**` (fora `__tests__`) tem sql_mode no código (comentário não conta) — `SET [SESSION] sql_mode` ou `SET STATEMENT sql_mode=… FOR` desligaria o modo estrito sem o boot perceber', () => {
     const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
       e.isDirectory() ? (e.name === '__tests__' ? [] : walk(path.join(dir, e.name))) : /\.[cm]?ts$/.test(e.name) ? [path.join(dir, e.name)] : [])
-    const hits = walk(root)
-      // as DUAS portas da sessão da casa: o pool (D-NE172) e o executor de migrations (D-NE173 — usa a constante do pool)
-      .filter(f => !['db/pool.ts', 'db/migrations.ts'].includes(path.relative(root, f).split(path.sep).join('/')))
-      .filter(f => /sql_mode/i.test(fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')))
-      .map(f => path.relative(root, f))
+    const hits = walk(root).filter(f => touchesSqlMode(code(f))).map(f => path.relative(root, f))
     expect(hits).toEqual([])
+  })
+  it('a régua pega o texto SQL em qualquer forma e deixa passar os nomes', () => {
+    for (const bad of ["q.query(`SET SESSION sql_mode = ''`)", "q.query('SET STATEMENT SQL_MODE=\\'\\' FOR SELECT 1')", 'q.query("SELECT @@sql_mode")',
+      'SET sql_mode = ?', "q.query(`SET @@SQL_MODE := ''`)", 'q.query("SELECT @@SESSION.SQL_MODE")', "const k = 'sql_mode'",
+      "q.query(`SET SESSION SQL_MODE := ''`)", `q.query("SET@@SESSION.SQL_MODE=''")`, "const p = 'SET SESSION '; q.query(p + \"SQL_MODE = ''\")"]) {
+      expect([bad, touchesSqlMode(bad)]).toEqual([bad, true])
+    }
+    for (const ok of ['export { REQUIRED_SQL_MODE, SQL_MODES_STRIPPED_FROM_SESSION, FORBIDDEN_SQL_MODES } from x', 'sqlModeIsStrict(m)']) {
+      expect([ok, touchesSqlMode(ok)]).toEqual([ok, false])
+    }
+  })
+  it('o pool e o executor do núcleo usam a biblioteca, e é ELA que fixa o modo da sessão', () => {
+    expect(fs.readFileSync(path.join(root, 'db', 'pool.ts'), 'utf8')).toMatch(/from 'setes-db\/session'/)
+    expect(fs.readFileSync(path.join(root, 'db', 'migrations.ts'), 'utf8')).toMatch(/from 'setes-db\/migrations'/)
+    expect(fs.readFileSync(require.resolve('setes-db/session'), 'utf8')).toMatch(/SET SESSION sql_mode/)
   })
 })
 
@@ -216,19 +236,25 @@ describe('D-NE173 (Valdo 2026-11-05) — o executor de migrations abre a conexã
   const { runMigrations } = require('../db/migrations') as typeof import('../db/migrations')
   const conn = (jest.requireMock('mysql2/promise') as { __conn: { sqlMode: string; log: string[]; query: jest.Mock } }).__conn
   const cfg = { host: 'h', port: 1, user: 'u', password: 'p', database: 'fiscal_api_adv_x' }
+  // NUCLEO.E8.P1: o executor da biblioteca (`setes-db/migrations`) recusa lista de sets VAZIA — os casos do modo usam um set do núcleo
+  // SEM arquivos (pasta temporária vazia): o executor passa por tudo o que estes casos provam e não aplica nada
+  const fsx = require('fs') as typeof import('fs'), osx = require('os') as typeof import('os'), pathx = require('path') as typeof import('path')
+  let emptyDir = ''
+  const NO_FILES = () => [{ project: 'fiscal-api', dir: emptyDir }]
+  beforeAll(() => { emptyDir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'mig-vazia-')) })
+  afterAll(() => fsx.rmSync(emptyDir, { recursive: true, force: true }))
   beforeEach(() => {
     conn.log = []
     conn.query.mockImplementation(async (sql: string) => {
       conn.log.push(sql.split('\n')[0].trim())
       if (/@@SESSION\.sql_mode/.test(sql)) return [[{ m: conn.sqlMode }]]
       if (/GET_LOCK/.test(sql)) return [[{ ok: 1 }]]
-      if (/SELECT version FROM/.test(sql)) return [[]]
       return [[]]
     })
   })
   it('sessão estrita: o executor soma o modo logo depois do UTC e segue (cria o banco, trava, aplica)', async () => {
     conn.sqlMode = 'NO_ENGINE_SUBSTITUTION,STRICT_ALL_TABLES'
-    await expect(runMigrations(cfg, [])).resolves.toEqual([])
+    await expect(runMigrations(cfg, NO_FILES())).resolves.toEqual([])
     expect(conn.log.slice(0, 4)).toEqual([`SET time_zone = '+00:00'`, 'SELECT @@SESSION.sql_mode AS m', STRICT_SESSION_SQL, 'SELECT @@SESSION.sql_mode AS m, @@GLOBAL.sql_mode AS g'])
     expect(conn.log.some(s => s.startsWith('CREATE DATABASE IF NOT EXISTS'))).toBe(true)
   })
@@ -237,14 +263,14 @@ describe('D-NE173 (Valdo 2026-11-05) — o executor de migrations abre a conexã
     const base = conn.query.getMockImplementation()!
     conn.query.mockImplementation(async (sql: string, p?: unknown) =>
       /@@GLOBAL\.sql_mode/.test(sql) ? [[{ m: conn.sqlMode, g: 'NO_BACKSLASH_ESCAPES,NO_ENGINE_SUBSTITUTION' }]] : base(sql, p))
-    await expect(runMigrations(cfg, [])).rejects.toThrow(/O sql_mode GLOBAL do servidor \(no executor de migrations — nada aplicado\) é 'NO_BACKSLASH_ESCAPES,NO_ENGINE_SUBSTITUTION': traz NO_BACKSLASH_ESCAPES/)
+    await expect(runMigrations(cfg, NO_FILES())).rejects.toThrow(/O sql_mode GLOBAL do servidor \(no executor de migrations — nada aplicado\) é 'NO_BACKSLASH_ESCAPES,NO_ENGINE_SUBSTITUTION': traz NO_BACKSLASH_ESCAPES/)
     expect(conn.log.some(s => s.startsWith('CREATE DATABASE') || /GET_LOCK/.test(s))).toBe(false)
   })
   it('o SET não pegou (sessão sem o modo): FALHA ALTO antes de criar o banco ou aplicar qualquer migration — e a conexão é fechada', async () => {
     conn.sqlMode = 'NO_ENGINE_SUBSTITUTION'
     const end = (jest.requireMock('mysql2/promise') as any).__conn.end as jest.Mock
     end.mockClear()                                         // gate socrático L2: mede o fechamento DESTE caminho, não o do teste anterior
-    await expect(runMigrations(cfg, [])).rejects.toThrow(/do executor de migrations \(nada aplicado — D-NE173\) é 'NO_ENGINE_SUBSTITUTION': a casa exige STRICT_ALL_TABLES/)
+    await expect(runMigrations(cfg, NO_FILES())).rejects.toThrow(/do executor de migrations \(nada aplicado — D-NE173\) é 'NO_ENGINE_SUBSTITUTION': a casa exige STRICT_ALL_TABLES/)
     expect(conn.log.some(s => s.startsWith('CREATE DATABASE') || s.startsWith('USE') || /GET_LOCK/.test(s))).toBe(false)
     expect(end).toHaveBeenCalledTimes(1)
   })
@@ -269,7 +295,7 @@ describe('D-NE173 (Valdo 2026-11-05) — o executor de migrations abre a conexã
   it('D-NE174: servidor com NO_BACKSLASH_ESCAPES — o executor FALHA ALTO antes de criar o banco (nada aplicado)', async () => {
     conn.sqlMode = 'NO_BACKSLASH_ESCAPES,NO_ENGINE_SUBSTITUTION,STRICT_ALL_TABLES'
     // gate socrático LOW-1: o modo HERDADO é lido ANTES do SET da casa (que o retiraria calado) — recusa como o pool, nada aplicado
-    await expect(runMigrations(cfg, [])).rejects.toThrow(/O sql_mode HERDADO pela sessão do executor de migrations traz NO_BACKSLASH_ESCAPES — a casa o recusa \(D-NE174\/D-NE175/)
+    await expect(runMigrations(cfg, NO_FILES())).rejects.toThrow(/O sql_mode HERDADO pela sessão do executor de migrations traz NO_BACKSLASH_ESCAPES — a casa o recusa \(D-NE174\/D-NE175/)
     expect(conn.log.some(s => s === STRICT_SESSION_SQL || s.startsWith('CREATE DATABASE') || /GET_LOCK/.test(s))).toBe(false)
   })
 })
