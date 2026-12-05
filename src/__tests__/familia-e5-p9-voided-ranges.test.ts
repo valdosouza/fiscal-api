@@ -7,6 +7,7 @@ import path from 'path'
 import {
   VOIDED_RANGES_VIEW, voidedRangesSelect, voidedRangesQuery, readVoidedRanges, mapVoidedRange, assertVoidedRangesViewReadable,
 } from '../numbering/voided-ranges'
+import { withdrawnRangesQuery } from '../numbering/withdrawn-ranges'
 
 const SCOPE = { institutionId: 98, model: '55' as const, serie: 1, environment: 'H' as const }
 // INU-013 (o retrato do dev: 98, 55/1, 4 a 4, H, 102)
@@ -37,6 +38,21 @@ describe('a consulta — os quatro eixos OBRIGATÓRIOS, tudo por parâmetro', ()
     expect(voidedRangesQuery('fiscal_api', { ...SCOPE, serie: 0 }).params[2]).toBe(0)
     expect(voidedRangesQuery('fiscal_api', { ...SCOPE, model: '65', environment: 'P' }).params).toEqual([98, '65', 1, 'P'])
   })
+  it('gate socrático (B2): o eixo aceita e recusa EXATAMENTE como o das faixas retiradas (a validação foi repetida para a irmã ficar sem diff)', () => {
+    const scopes: unknown[] = [SCOPE, { ...SCOPE, serie: 0 }, { ...SCOPE, serie: 999 }, { ...SCOPE, model: '65' }, { ...SCOPE, environment: 'P' },
+      { ...SCOPE, institutionId: 2_147_483_647 }, { ...SCOPE, institutionId: 2_147_483_648 }, { ...SCOPE, serie: 1000 }, { ...SCOPE, serie: -1 },
+      { ...SCOPE, serie: 1.5 }, { ...SCOPE, model: 'SE' }, { ...SCOPE, model: '57' }, { ...SCOPE, environment: 'h' }, { ...SCOPE, institutionId: '98' },
+      { ...SCOPE, institutionId: 0 }, {}, undefined, null]
+    const ok = (f: () => unknown) => { try { f(); return true } catch { return false } }
+    for (const sc of scopes) {
+      expect([sc, ok(() => voidedRangesQuery('fiscal_api', sc as any))]).toEqual([sc, ok(() => withdrawnRangesQuery('fiscal_api', sc as any))])
+    }
+  })
+  it('gate adversarial (LOW-4): o eixo é lido UMA vez — um getter não troca a série entre a validação e a consulta', () => {
+    let reads = 0
+    const tricky: any = { institutionId: 98, model: '55', environment: 'H', get serie() { reads++; return reads === 1 ? 1 : 2 } }
+    expect(voidedRangesQuery('fiscal_api', tricky).params).toEqual([98, '55', 1, 'H'])
+  })
 })
 
 describe('o mapa ESTRITO — view torta nunca vira dado de quem lê', () => {
@@ -44,7 +60,6 @@ describe('o mapa ESTRITO — view torta nunca vira dado de quem lê', () => {
     expect(mapVoidedRange(line(), SCOPE)).toEqual(line())
     expect(mapVoidedRange(line({ dhRecbto: null, protocol: '141260000700001' }), SCOPE)).toEqual(line({ dhRecbto: null, protocol: '141260000700001' }))
     expect(mapVoidedRange(line({ dhRecbto: null, protocol: null }), SCOPE)).toEqual(line({ dhRecbto: null, protocol: null }))
-    expect(mapVoidedRange(line({ dhRecbto: undefined, protocol: undefined }), SCOPE)).toEqual(line({ dhRecbto: null, protocol: null }))
     expect(mapVoidedRange(line({ protocol: '13526000012345678' }), SCOPE).protocol).toBe('13526000012345678')
     expect(mapVoidedRange(line({ numberFrom: 1, numberTo: 999_999_999 }), SCOPE).numberTo).toBe(999_999_999)
     expect(Object.isFrozen(mapVoidedRange(line(), SCOPE))).toBe(true)
@@ -54,8 +69,9 @@ describe('o mapa ESTRITO — view torta nunca vira dado de quem lê', () => {
       [{ serie: 2 }, /fora do eixo pedido/], [{ environment: 'P' }, /fora do eixo pedido/], [{ model: '65' }, /fora do eixo pedido/], [{ institutionId: 2 }, /fora do eixo pedido/],
       [{ model: '57' }, /modelo fora do domínio/], [{ environment: 'h' }, /sem ambiente H\/P/],
       [{ numberFrom: 20, numberTo: 10 }, /faixa torta/], [{ numberFrom: 0, numberTo: 0 }, /faixa torta/], [{ numberTo: 1_000_000_000 }, /faixa torta/],
-      [{ serie: 1000 }, /fora do eixo pedido/],                                                    // INU-024 (série fora do TSerie nunca casa com o eixo válido)
-      [{ numberFrom: 'x' }, /número inicial inválido/], [{ id: null }, /id inválido/],
+      [{ serie: 1000 }, /série fora do TSerie/],                                                   // INU-024
+      [{ numberFrom: 'x' }, /número inicial inválido/], [{ id: null }, /id inválido/], [{ id: 0 }, /id inválido/], [{ institutionId: 0 }, /estabelecimento inválido/],
+      [{ id: 5n }, /id inválido \(5n\)/],                                                          // gate adversarial (LOW-5): BigInt não quebra a mensagem
       [{ numberFrom: '1e3' }, /número inicial inválido/], [{ numberTo: '0x10' }, /número final inválido/], [{ serie: '01' }, /série inválido/],
     ] as [Record<string, unknown>, RegExp][]) {
       expect(() => mapVoidedRange(line(over), SCOPE)).toThrow(re)
@@ -66,10 +82,22 @@ describe('o mapa ESTRITO — view torta nunca vira dado de quem lê', () => {
       [{ protocol: '1412600007538390' }, /protocolo fora do TProt/], [{ protocol: '14126000075383A' }, /protocolo fora do TProt/],
       [{ protocol: 141260000753839 }, /protocolo fora do TProt/], [{ protocol: '' }, /protocolo fora do TProt/], [{ protocol: ' 141260000753839' }, /protocolo fora do TProt/],
       [{ dhRecbto: '2026-11-30T20:49:40Z' }, /dh_recbto inválido/], [{ dhRecbto: new Date() }, /dh_recbto inválido/], [{ dhRecbto: '' }, /dh_recbto inválido/],
+      // gates (B6 e LOW-6): o instante tem de existir no calendário — a data zero e o 30 de fevereiro não passam
+      [{ dhRecbto: '0000-00-00 00:00:00' }, /dh_recbto inválido/], [{ dhRecbto: '2026-02-30 10:00:00' }, /dh_recbto inválido/], [{ dhRecbto: '2026-11-30 24:00:00' }, /dh_recbto inválido/],
       [{ protocol: null }, /data da resposta e sem protocolo/],
     ] as [Record<string, unknown>, RegExp][]) {
       expect(() => mapVoidedRange(line(over), SCOPE)).toThrow(re)
     }
+  })
+  it('gate adversarial (MEDIUM-1, LOW-3): o mapa público valida o eixo que recebe, recusa coluna AUSENTE (não vira nulo) e linha que não é registro', () => {
+    expect(() => mapVoidedRange(line({ serie: 1000 }), { ...SCOPE, serie: 1000 })).toThrow(/série inválido/)
+    expect(() => mapVoidedRange(line({ institutionId: 0 }), { ...SCOPE, institutionId: 0 })).toThrow(/estabelecimento inválido/)
+    for (const col of ['protocol', 'dhRecbto', 'id', 'environment']) {
+      const r: Record<string, unknown> = line(); delete r[col]
+      expect(() => mapVoidedRange(r, SCOPE)).toThrow(new RegExp(`sem a coluna ${col}`))
+    }
+    for (const r of [null, undefined, 'x', 7]) expect(() => mapVoidedRange(r, SCOPE)).toThrow(/não é um registro/)
+    expect(mapVoidedRange(line({ dhRecbto: '2028-02-29 23:59:59' }), SCOPE).dhRecbto).toBe('2028-02-29 23:59:59')   // ano bissexto passa
   })
 })
 
@@ -92,9 +120,16 @@ describe('a leitura e a sonda do boot', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0].sql).toBe(`${voidedRangesSelect('fiscal_api')} WHERE 1 = 0`)
     expect(calls[0].sql).toMatch(/FROM `fiscal_api`\.vw_invoice_number_voided v WHERE 1 = 0$/)
-    for (const err of [Object.assign(new Error('x'), { code: 'ER_NO_SUCH_TABLE' }), Object.assign(new Error('x'), { errno: 1142 })]) {
+    // gate socrático (B3): as nove colunas da NFE-API#9, nesta ordem, no SQL da própria sonda (não só "o mesmo SELECT")
+    const cols = [...calls[0].sql.matchAll(/v\.([a-z_]+)(?:, '[^']*'\))? AS /g)].map(m => m[1])
+    expect(cols).toEqual(['tb_institution_id', 'id', 'model', 'serie', 'number_from', 'number_to', 'environment', 'dh_recbto', 'protocol'])
+    for (const err of [Object.assign(new Error("Table 'fiscal_api.vw_invoice_number_voided' doesn't exist"), { code: 'ER_NO_SUCH_TABLE' }),
+      Object.assign(new Error('SELECT command denied'), { errno: 1142 }), Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })]) {
       const bad: any = { query: jest.fn(async () => { throw err }) }
-      await expect(assertVoidedRangesViewReadable(bad, 'fiscal_api')).rejects.toThrow(/faixas inutilizadas.*(ER_NO_SUCH_TABLE|1142).*migration 003 da nfe-api.*NFE-API#9/)
+      const got = await assertVoidedRangesViewReadable(bad, 'fiscal_api').catch((e: any) => e)
+      expect(got.message).toMatch(/faixas inutilizadas.*(ER_NO_SUCH_TABLE|1142|ECONNREFUSED).*migration 003 da nfe-api.*NFE-API#9/)
+      expect(got.message).toContain(err.message)                                   // gate adversarial (LOW-2): a causa do driver segue
+      expect(got.cause).toBe(err)
     }
     await expect(assertVoidedRangesViewReadable(fake([]).q, 'fiscal-api')).rejects.toThrow(/Banco fiscal inválido/)
   })

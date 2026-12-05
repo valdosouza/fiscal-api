@@ -231,7 +231,7 @@ describe('cerca de texto — a D-NE257 trocou a D-F21 no ponto do número', () =
   const FILES = ['numbering/withdrawn-ranges.ts', 'numbering/voided-ranges.ts', 'establishment/issuer-view.ts', 'reading.ts', 'establishment/establishment.ts', 'index.ts']
   const lines = (rel: string) => fs.readFileSync(path.join(SRC, rel), 'utf8').split(/\r?\n/)
 
-  // nas quatro peças de LEITURA a raiz "cunh" some inteira (pega "cunhador" e "1ª cunhagem", que não traziam "ERP" na linha); em
+  // nas cinco peças de LEITURA a raiz "cunh" some inteira (pega "cunhador" e "1ª cunhagem", que não traziam "ERP" na linha); em
   // `establishment.ts` o nDPS da NFS-e segue sendo cunhado pelo núcleo — lá a cerca só recusa "cunh" ligado ao ERP/setes-api
   const READ_SIDE = ['numbering/withdrawn-ranges.ts', 'numbering/voided-ranges.ts', 'establishment/issuer-view.ts', 'reading.ts', 'index.ts']
   /** A linha diz que o ERP web cunha/gera o número do 55? (`rel` decide a régua: peça de leitura ou o resto) */

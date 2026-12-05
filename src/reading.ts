@@ -24,7 +24,7 @@
  *
  * FAMILIA.E5.P9 (PM-14, D-NE301, contrato `NFE-API#9`; pacote 6.1.0): entram as faixas INUTILIZADAS que o fisco aceitou
  * (`numbering/voided-ranges` — 102 ou 563, com a data da resposta só no 102 e o protocolo), para o ERP web copiar à tabela de controle de
- * sequência só com o aceite (D-NE259). A peça das faixas retiradas segue como está; o SQL cru da nova (`voidedRangesSelect`/
+ * sequência só com o aceite (D-NE301; quem copia é o ERP web, D-NE259). A peça das faixas retiradas segue como está; o SQL cru da nova (`voidedRangesSelect`/
  * `voidedRangesQuery`) fica FORA, no barrel (F2A1-04).
  *
  * CERCA (`ne1a-superficie.test.ts`): a lista daqui = o que os módulos exportam MENOS a lista de fora (export novo num módulo quebra a cerca até
