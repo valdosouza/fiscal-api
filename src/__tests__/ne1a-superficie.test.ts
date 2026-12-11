@@ -31,6 +31,8 @@ const WRITE_SIDE = [
   'authorityJson', 'createFiscalPool', 'erp',
   // FAMILIA.E5.P5 (D-NE255/D-NE257): o último número da NF-e é gerado pela família na transmissão — o ERP web não gera número
   'nextInvoiceNumber', 'lockNumberSequence', 'openNumberSequence', 'assertNumberSequenceDomainsEnforced',
+  // CNPJ.E3.P2 (D-CJ4): a sonda do boot grava (numa transação desfeita) — é do lado de escrita, nunca da superfície de leitura
+  'assertEstablishmentCertificateCnpjFormEnforced',
 ]
 
 describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {

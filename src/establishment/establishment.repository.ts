@@ -1,6 +1,6 @@
 import { Pool, PoolConnection } from 'mysql2/promise'
 import { Queryable } from '../db/tx'
-import { assertCheckRefuses } from '../db/check'
+import { assertCheckRefuses, isCheckViolation } from '../db/check'
 import { HttpError } from '../errors/http-error'
 import { ErrorCodes } from '../errors/error-codes'
 import { erpServiceIssuerExists } from '../erp/facts'
@@ -173,6 +173,47 @@ export async function assertIssuerEnvironmentDomainEnforced(pool: Pick<Pool, 'ge
   const probe = (value: string, model: string) => ({ value, constraint: 'ck_establishment_issuer_environment_bin', params: [model, value],
     sql: `INSERT INTO tb_establishment_issuer (tb_institution_id, model, environment, dps_last_number, deleted) VALUES (0, ?, ?, 0, 'N')` })
   await assertCheckRefuses(pool, 'o ambiente da habilitação', [probe('X', '55'), probe('h', '65')])
+}
+
+const CERTIFICATE_CNPJ_FORM_CHECK = 'ck_establishment_certificate_cnpj_form'
+const CERTIFICATE_CNPJ_PROBE_SQL = `INSERT INTO tb_establishment_certificate (tb_institution_id, cnpj, deleted) VALUES (?, ?, 'N')`
+/** O exemplo resolvido do Manual do DV (Serpro/RFB) — o 1º válido do vetor oficial `federal-id.vector.json`. */
+const CANONICAL_ALPHANUMERIC_CNPJ = '12ABC34501DE35'
+
+/**
+ * D-CJ4 (= Q-CJ4 (c), Valdo 2026-10-15) + D-CJ30/D-CJ31 (2026-11-11) — CNPJ.E3.P2: a FORMA do CNPJ do A1 é fato do banco (CHECK BINÁRIO
+ * `ck_establishment_certificate_cnpj_form`, migration 010 do núcleo: NULL ou `^[0-9A-Z]{12}[0-9]{2}$` em `utf8mb4_bin` — o `CNPJ_FORM` da
+ * peça `federal-id`). A família chama no boot, como as outras sondas (molde `assertIssuerModelDomainEnforced` — D-F45): numa transação
+ * SEMPRE desfeita, cada sonda tem de ser RECUSADA pelo CHECK de NOME certo (PADROES_BANCO §11 regra 11) — '0' (fora do domínio: o
+ * sentinela que a D-CJ31 tirou), o texto vazio, a minúscula de um válido (só a colação BINÁRIA a recusa — um CHECK `_ci` a aceitaria) e
+ * letra no dígito verificador. E o outro lado (gate adversarial do passo): o CNPJ canônico ALFANUMÉRICO tem de ENTRAR — a 010 é
+ * `ADD CONSTRAINT IF NOT EXISTS`, então um CHECK de mesmo nome e expressão mais estreita (ex.: só dígitos) ficaria calado no lugar, e o
+ * upload do A1 alfanumérico cairia no banco. PK negativa e própria por sonda: nunca um estabelecimento real, e um motor sem CHECK não
+ * colide uma sonda na outra.
+ */
+export async function assertEstablishmentCertificateCnpjFormEnforced(pool: Pick<Pool, 'getConnection'>): Promise<void> {
+  const probe = (value: string, id: number) => ({ value, constraint: CERTIFICATE_CNPJ_FORM_CHECK, params: [id, value],
+    sql: CERTIFICATE_CNPJ_PROBE_SQL })
+  await assertCheckRefuses(pool, 'o CNPJ do certificado',
+    [probe('0', -1), probe('', -2), probe('12abc34501de35', -3), probe('12ABC34501DE3A', -4)])
+  // a forma canônica ENTRA — numa transação SEMPRE desfeita; ROLLBACK que falha = conexão DESTRUÍDA (nunca volta ao pool com a sonda aberta)
+  const conn = await pool.getConnection()
+  let reusable = true
+  try {
+    await conn.beginTransaction()
+    try {
+      await conn.query(CERTIFICATE_CNPJ_PROBE_SQL, [-5, CANONICAL_ALPHANUMERIC_CNPJ])
+    } catch (err: any) {
+      if (!isCheckViolation(err)) throw err
+      throw new Error(`O banco RECUSOU o CNPJ canônico ${CANONICAL_ALPHANUMERIC_CNPJ} no certificado — o CHECK é mais ESTREITO que a forma `
+        + `publicada (D-CJ30): outra expressão ocupa o nome ${CERTIFICATE_CNPJ_FORM_CHECK} ou outro CHECK interfere `
+        + `(${String(err?.sqlMessage ?? err?.message ?? '').slice(0, 160)})`)
+    }
+  } finally {
+    try { await conn.rollback() } catch { reusable = false }
+    if (reusable) conn.release()
+    else conn.destroy()
+  }
 }
 
 export async function listIssuers(q: Queryable, institutionId: number): Promise<IssuerRow[]> {

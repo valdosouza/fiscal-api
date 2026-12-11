@@ -10,8 +10,10 @@
 // sobras com esse prefixo). O usuário descartável tem o GRANT no FORMATO do serviço (nfse-api ops/grants.sql): ALL no banco fiscal, SÓ
 // SELECT no "ERP" (`setes\_%`), SÓ SELECT na view da "central" (`setes_central.vw_user_link`).
 //
-// T2: as migrations 001–008 aplicam, a 2ª corrida não aplica nada, e apagado o registro em `_migrations` elas RE-EXECUTAM sem erro e o
+// T2: as migrations 001–010 aplicam, a 2ª corrida não aplica nada, e apagado o registro em `_migrations` elas RE-EXECUTAM sem erro e o
 //     schema sai igual (D-F123); o banco e as tabelas nascem utf8mb4 mesmo com o padrão utf8mb3 do servidor (§23.12).
+// CNPJ.E3.P2: a 010 (CHECK binário de forma do CNPJ do certificado — D-CJ4) — a sonda do boot, o que entra e o que é recusado, e a
+//     conferência embutida (o ADD CONSTRAINT VALIDA as linhas existentes: linha fora da forma faz a 010 falhar com errno 4025).
 // T1: o CHECK de model e environment é aplicado (as sondas do boot — D-F45/D-NE84/D-F120); as views respondem com o GRANT mínimo; a
 //     leitura travante (FOR UPDATE da nota — D-F27/D-F31 — e a COMPARTILHADA da view de vida) funciona com SÓ SELECT e trava de verdade;
 //     o servidor é primário único (não é réplica, não é Galera, read_only desligado, todas as conexões no MESMO servidor — D-F9).
@@ -26,7 +28,10 @@ import crypto from 'crypto'
 import mysql, { Connection, Pool } from 'mysql2/promise'
 import { runMigrations, CORE_MIGRATIONS_DIR, CORE_MIGRATIONS_PROJECT } from '../db/migrations'
 import { createFiscalPool, assertSessionInvariants, FiscalDbConfig } from '../db/pool'
-import { assertIssuerModelDomainEnforced, assertIssuerEnvironmentDomainEnforced } from '../establishment/establishment.repository'
+import {
+  assertIssuerModelDomainEnforced, assertIssuerEnvironmentDomainEnforced, assertEstablishmentCertificateCnpjFormEnforced,
+} from '../establishment/establishment.repository'
+import { isCheckViolationOf } from '../db/check'
 import { assertSessionViewReadable } from '../access/access'
 import { ISSUER_VIEW, issuerViewQuery, readIssuerView, assertIssuerViewReadable } from '../establishment/issuer-view'
 import { mapServiceAuthorityIbscbs } from '../voice/families/service-authority-ibscbs'
@@ -162,7 +167,7 @@ d('DEPLOY.E1.P2 — o núcleo no motor real do banco', () => {
   })
 
   // ---------------------------------------------------------------- T2
-  describe('T2 — as migrations 001–009 aplicam e re-executam', () => {
+  describe('T2 — as migrations 001–010 aplicam e re-executam', () => {
     let first = ''
 
     it('aplicam todas, na ordem, num banco novo (o executor confere a sessão estrita e o modo global antes)', async () => {
@@ -171,8 +176,11 @@ d('DEPLOY.E1.P2 — o núcleo no motor real do banco', () => {
         'fiscal-api/001_core_baseline', 'fiscal-api/002_issuer_refresh_lease', 'fiscal-api/003_issuer_cutover',
         'fiscal-api/004_issuer_model_domain', 'fiscal-api/005_issuer_domains_binary', 'fiscal-api/006_fiscal_code',
         'fiscal-api/007_issuer_view', 'fiscal-api/008_fiscal_number_sequence', 'fiscal-api/009_establishment_smtp_credential',
+        'fiscal-api/010_establishment_certificate_cnpj_form',
       ])
       first = await schemaSnapshot()
+      // 010: o CHECK de forma do CNPJ do certificado, de nome próprio
+      expect(first).toContain('ck_establishment_certificate_cnpj_form')
       // 005: sai o CHECK _ci da 004, ficam os dois binários de nome próprio
       expect(first).toContain('ck_establishment_issuer_model_bin')
       expect(first).toContain('ck_establishment_issuer_environment_bin')
@@ -184,10 +192,10 @@ d('DEPLOY.E1.P2 — o núcleo no motor real do banco', () => {
       expect(await runMigrations(ownerCfg, [{ project: CORE_MIGRATIONS_PROJECT, dir: CORE_MIGRATIONS_DIR }])).toEqual([])
     })
 
-    it('apagado o registro, as 001–009 RE-EXECUTAM sem erro e o schema sai igual — a semente da 006 sem duplicar (D-F123 — processo morto entre o ALTER e o registro)', async () => {
+    it('apagado o registro, as 001–010 RE-EXECUTAM sem erro e o schema sai igual — a semente da 006 sem duplicar (D-F123 — processo morto entre o ALTER e o registro)', async () => {
       await root.query(`DELETE FROM \`${DB}\`.\`_migrations\` WHERE project = ?`, [CORE_MIGRATIONS_PROJECT])
       const again = await runMigrations(ownerCfg, [{ project: CORE_MIGRATIONS_PROJECT, dir: CORE_MIGRATIONS_DIR }])
-      expect(again).toHaveLength(9)
+      expect(again).toHaveLength(10)
       expect(await schemaSnapshot()).toBe(first)
       report.migrationsReexecuted = again.length
     })
@@ -218,6 +226,63 @@ d('DEPLOY.E1.P2 — o núcleo no motor real do banco', () => {
       await assertSmtpCredentialDomainsEnforced(pool)
       const [left] = await root.query<any[]>(`SELECT COUNT(*) AS n FROM \`${DB}\`.tb_establishment_smtp_credential`)
       expect(Number(left[0].n)).toBe(0)
+    })
+
+    it('CNPJ.E3.P2 — a 010 no motor: a sonda do boot passa, a forma canônica e NULL entram, o resto é recusado pelo CHECK de NOME certo, e a 010 não sobe sobre linha fora da forma', async () => {
+      const pool = createFiscalPool(ownerCfg); pools.push(pool)
+      const cleanup = () => root.query(`DELETE FROM \`${DB}\`.tb_establishment_certificate WHERE tb_institution_id BETWEEN 990800 AND 990899`)
+      try {
+        await assertEstablishmentCertificateCnpjFormEnforced(pool)
+        const [none] = await root.query<any[]>(`SELECT COUNT(*) AS n FROM \`${DB}\`.tb_establishment_certificate`)
+        expect(Number(none[0].n)).toBe(0)                                                 // as sondas (recusas e a positiva) foram desfeitas
+        const insert = (id: number, cnpj: string | null) =>
+          pool.query(`INSERT INTO tb_establishment_certificate (tb_institution_id, cnpj, deleted) VALUES (?, ?, 'N')`, [id, cnpj])
+        const ok: Array<[number, string | null]> = [[990801, '12ABC34501DE35'], [990802, 'PC3D315K000193'], [990803, '11222333000181'], [990804, null]]
+        for (const [id, cnpj] of ok) await insert(id, cnpj)
+        const refused: Record<string, unknown> = {}
+        // 13 válidos + `\n` (14 posições): o `$` do PCRE casa antes do `\n` final, mas faltam posições — o CHECK recusa
+        for (const [i, cnpj] of ['0', '', '12abc34501de35', '12ABC34501DE3A', '12ABC34501DE3', '12ABC345/01DE3', '12ABC34501DE3\n'].entries()) {
+          const err: any = await insert(990810 + i, cnpj).then(() => null, e => e)
+          expect([cnpj, err?.errno, isCheckViolationOf(err, 'ck_establishment_certificate_cnpj_form')]).toEqual([cnpj, 4025, true])
+          refused[JSON.stringify(cnpj)] = err.errno
+        }
+        // 14 válidos + branco no fim (15 posições): NÃO é 1406 — o MariaDB CORTA o branco do fim que não cabe na CHAR(14) só com uma NOTA,
+        // mesmo na sessão estrita (provado no 10.4.20 neste passo); o que fica gravado é o canônico, e é ele que o CHECK confere
+        const cut: Record<string, string> = {}
+        for (const [i, tail] of ['\n', ' ', '\t'].entries()) {
+          await insert(990820 + i, `12ABC34501DE35${tail}`)
+          const [row] = await pool.query<any[]>(`SELECT HEX(cnpj) AS h, CHAR_LENGTH(cnpj) AS n FROM tb_establishment_certificate WHERE tb_institution_id = ?`, [990820 + i])
+          expect([JSON.stringify(tail), row[0].h, Number(row[0].n)]).toEqual([JSON.stringify(tail), Buffer.from('12ABC34501DE35').toString('hex').toUpperCase(), 14])
+          cut[JSON.stringify(tail)] = '12ABC34501DE35'
+        }
+        // o UPDATE também passa pelo CHECK (minúscula de um válido já gravado)
+        const upd: any = await pool.query(`UPDATE tb_establishment_certificate SET cnpj = LOWER(cnpj) WHERE tb_institution_id = 990801`).then(() => null, e => e)
+        expect([upd?.errno, isCheckViolationOf(upd, 'ck_establishment_certificate_cnpj_form')]).toEqual([4025, true])
+        report.certificateCnpjForm = { accepted: ok.map(([, c]) => c), refused, trailingBlankCut: cut }
+      } finally { await cleanup() }
+
+      // a CONFERÊNCIA EMBUTIDA, pelo EXECUTOR: sem o registro da 010 e sem o CHECK, uma linha fora da forma — o `runMigrations` FALHA com
+      // errno 4025 e a 010 NÃO é registrada; no fim a linha sai e o executor aplica a 010 de novo (o CHECK volta; nada herda estado)
+      const registered010 = async () => {
+        const [r] = await root.query<any[]>(`SELECT COUNT(*) AS n FROM \`${DB}\`.\`_migrations\` WHERE project = ? AND version = '010'`, [CORE_MIGRATIONS_PROJECT])
+        return Number(r[0].n)
+      }
+      expect(await registered010()).toBe(1)
+      try {
+        await root.query(`DELETE FROM \`${DB}\`.\`_migrations\` WHERE project = ? AND version = '010'`, [CORE_MIGRATIONS_PROJECT])
+        await root.query(`ALTER TABLE \`${DB}\`.tb_establishment_certificate DROP CONSTRAINT ck_establishment_certificate_cnpj_form`)
+        await root.query(`INSERT INTO \`${DB}\`.tb_establishment_certificate (tb_institution_id, cnpj, deleted) VALUES (990830, '12abc34501de35', 'N')`)
+        const failed: any = await runMigrations(ownerCfg, [{ project: CORE_MIGRATIONS_PROJECT, dir: CORE_MIGRATIONS_DIR }]).then(() => null, e => e)
+        expect([failed?.errno, String(failed?.sqlMessage ?? '')]).toEqual([4025, expect.stringContaining('ck_establishment_certificate_cnpj_form')])
+        expect(await registered010()).toBe(0)                                            // a versão NÃO foi registrada
+        report.cnpjFormValidatesExistingRows = { errno: failed.errno, registered: 0 }
+      } finally {
+        await cleanup()
+        expect(await runMigrations(ownerCfg, [{ project: CORE_MIGRATIONS_PROJECT, dir: CORE_MIGRATIONS_DIR }]))
+          .toEqual(['fiscal-api/010_establishment_certificate_cnpj_form'])
+      }
+      expect(await registered010()).toBe(1)
+      await assertEstablishmentCertificateCnpjFormEnforced(pool)                          // o CHECK voltou, de nome certo
     })
 
     it('FAMILIA.E5.P7 — a conta de e-mail no motor: grava cifrado (a coluna não tem a senha), abre, troca, apaga (cifra NULL) e revive', async () => {

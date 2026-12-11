@@ -77,12 +77,14 @@ describe('(a) R2 fechado — conferência ESTRITA dos arquivos em todos os sets,
     } finally { s.done() }
   })
 
-  it('banco à frente NO SET DO NÚCLEO (010_x aplicada, sem arquivo): a família não sobe e nada é aplicado — nem o set seguinte', async () => {
-    conn.rows = [...coreRows(), { version: '010', name: 'x' }]
+  it('banco à frente NO SET DO NÚCLEO (a versão seguinte à última do núcleo aplicada, sem arquivo): a família não sobe e nada é aplicado — nem o set seguinte', async () => {
+    // a versão "à frente" é a seguinte à ÚLTIMA do núcleo (era '010' fixa até o CNPJ.E3.P2 trazer a 010 de verdade)
+    const ahead = String(Math.max(...coreRows().map(r => Number(r.version))) + 1).padStart(3, '0')
+    conn.rows = [...coreRows(), { version: ahead, name: 'x' }]
     const fam = tempSet({ '001_familia.sql': 'CREATE TABLE IF NOT EXISTS `zz_familia` (k INT);\n' })
     try {
       await expect(runMigrations(cfg, [{ project: CORE_MIGRATIONS_PROJECT, dir: CORE_MIGRATIONS_DIR }, { project: 'nfx-api', dir: fam.dir }]))
-        .rejects.toThrow(/O banco tem a migration de fiscal-api 010_x, que este código não conhece — banco à frente do código; não sobe/)
+        .rejects.toThrow(new RegExp(`O banco tem a migration de fiscal-api ${ahead}_x, que este código não conhece — banco à frente do código; não sobe`))
       expect(applied()).toEqual([])
       expect(conn.log.some(s => /RELEASE_LOCK/.test(s))).toBe(true)
     } finally { fam.done() }
@@ -179,8 +181,8 @@ describe('(c) o alarme da conexão destruída chega ao logger do núcleo (D-NE17
 })
 
 describe('(d) as migrations do núcleo passam na conferência da biblioteca', () => {
-  it('001 a 009, em ordem, nomes no padrão e sem versão repetida', () => {
-    expect(listMigrationFiles(CORE_MIGRATIONS_DIR).map(f => f.version)).toEqual(['001', '002', '003', '004', '005', '006', '007', '008', '009'])
+  it('001 a 010, em ordem, nomes no padrão e sem versão repetida (010: CHECK de forma do CNPJ do certificado — CNPJ.E3.P2)', () => {
+    expect(listMigrationFiles(CORE_MIGRATIONS_DIR).map(f => f.version)).toEqual(['001', '002', '003', '004', '005', '006', '007', '008', '009', '010'])
   })
 })
 
@@ -209,8 +211,8 @@ describe('(b) superfície — o núcleo reexporta POR NOME só o que já tinha; 
     for (const n of ['createStrictPool', 'installSessionInvariants', 'listMigrationFiles', 'assertAppliedMatchFiles', 'assertMigrationsUpToDate',
       'MIGRATIONS_TABLE_DDL', 'migrationsLockName', 'assertSafeIdentifier']) expect([n, core.includes(n)]).toEqual([n, false])
   })
-  it('o índice inteiro tem EXATAMENTE os nomes da 5.5.0 (e7a88be) mais os do FAMILIA.E5.P9 — nenhum sai, nada além disso entra', () => {
-    expect(Object.keys(require('../index')).sort()).toEqual([...INDEX_KEYS_5_5_0, ...INDEX_KEYS_FAMILIA_E5_P9].sort())
+  it('o índice inteiro tem EXATAMENTE os nomes da 5.5.0 (e7a88be) mais os do FAMILIA.E5.P9 e do CNPJ.E3.P2 — nenhum sai, nada além disso entra', () => {
+    expect(Object.keys(require('../index')).sort()).toEqual([...INDEX_KEYS_5_5_0, ...INDEX_KEYS_FAMILIA_E5_P9, ...INDEX_KEYS_CNPJ_E3_P2].sort())
   })
 })
 
@@ -280,3 +282,6 @@ const INDEX_KEYS_5_5_0: string[] = [
 const INDEX_KEYS_FAMILIA_E5_P9: string[] = [
   'VOIDED_RANGES_VIEW', 'assertVoidedRangesViewReadable', 'mapVoidedRange', 'readVoidedRanges', 'voidedRangesQuery', 'voidedRangesSelect',
 ]
+
+// CNPJ.E3.P2 (D-CJ4; pacote 6.3.0): a sonda do boot do CHECK de forma do CNPJ do certificado (migration 010)
+const INDEX_KEYS_CNPJ_E3_P2: string[] = ['assertEstablishmentCertificateCnpjFormEnforced']

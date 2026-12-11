@@ -1,0 +1,36 @@
+-- fiscal-api (NÚCLEO) 010 — a FORMA do CNPJ do certificado A1 como FATO DO BANCO: CHECK BINÁRIO de forma em
+-- `tb_establishment_certificate.cnpj` (D-CJ4 = Q-CJ4 (c), Valdo 2026-10-15; D-CJ30/D-CJ31, Valdo 2026-11-11 — prompt_frente_cnpj_alfanumerico.md
+-- §4.3, §6.1 e §10; executada no fiscal-api:CNPJ.E3.P2, ficha projetos/fiscal-api/SUBJECT/CNPJ_ALFANUMERICO/ficha-cnpj-e3-p2-check-forma-certificado.md).
+--
+-- Por quê: a RFB só emite maiúscula e o dígito verificador distingue `a` de `A` — minúscula não é "o mesmo CNPJ escrito diferente", é um
+-- texto que não é CNPJ. O problema é de FORMA, não de comparação: a colação da tabela (utf8mb4_unicode_ci) fica, e um CHECK na colação
+-- BINÁRIA fixa a forma canônica da casa (D-CJ30: 14 posições, 12 alfanuméricas maiúsculas + 2 dígitos, sem máscara — o mesmo `CNPJ_FORM` da
+-- peça `fiscal-api/federal-id`, RF-NFE-33). O dígito verificador fica na peça (quem grava já passa por ela: `certificateInfo` devolve o
+-- `holder.id.value` canônico ou null — D-CJ34); o CHECK é a cinta que não depende de nenhum escritor.
+-- NULL continua valendo: o upload só grava o CNPJ do titular por consenso (o `validateIssuerPair` recusa com 409 o e-CPF e o titular que
+-- não fecha ou diverge), mas o script de carga da nfse-api (`scripts/migrate-from-setes-api.ts`) grava o `certificateInfo(...).cnpj` sem
+-- essa conferência — null quando o consenso não fecha num CNPJ (D-CJ34) — e linhas antigas podem tê-lo. O sentinela `'0'` é recusado
+-- (D-CJ31 — nunca foi tolerado nesta coluna).
+-- Dono: o NÚCLEO (dono da tabela — D-F35). O CHECK do central (`setes_central.tb_company`) e o COLLATE do CHECK da 067 nos schemas de
+-- cliente são migrations do setes-api (os outros itens do rascunho da D-CJ4).
+-- Colação BINÁRIA no REGEXP (PADROES_BANCO §11 regra 11): sem o `COLLATE utf8mb4_bin` o REGEXP numa coluna `_ci` ACEITA minúscula (provado
+-- no MariaDB 10.4.20 em 2026-10-16 — o defeito do CHECK da 067). O REGEXP não é igualdade de texto: não sofre do PAD SPACE da regra 16.
+-- Conferência embutida: o MariaDB VALIDA as linhas existentes no ADD CONSTRAINT — linha fora da forma faz este ALTER FALHAR (errno 4025)
+-- e a versão NÃO é registrada (auditoria de 2026-10-15: 1 linha, numérica; anexo §8.1 do inventário da frente).
+-- CONHECIMENTO NEGATIVO: o driver `mysql2` rotula o errno 4025 do MariaDB como `ER_INNODB_AUTOEXTEND_SIZE_OUT_OF_RANGE` (a tabela de nomes
+-- é a do MySQL) — quem trata a violação confere o NÚMERO (`isCheckViolation` do núcleo), nunca o `code` textual.
+-- CONHECIMENTO NEGATIVO: o `$` do PCRE/PCRE2 casa também ANTES de um `\n` final. Quem segura é a coluna CHAR(14): 13 válidos + `\n`
+-- cabem e não casam (4025); 14 válidos + branco no fim (`\n`, espaço, tab) NÃO dão 1406 nem na sessão estrita — o MariaDB CORTA o branco
+-- do fim que não cabe com só uma nota e grava o canônico, que é o que o CHECK confere (provado no 10.4.20 em `motor-banco.live.test.ts`).
+-- Alargar a coluna (máscara, VARCHAR) obriga a rever este CHECK (`CHAR_LENGTH(cnpj) = 14`, PADROES_BANCO §11 regra 16).
+-- A validação das linhas existentes depende de `check_constraint_checks` LIGADO na sessão do executor (vem do valor global; nenhum código
+-- da casa o desliga — D-F122): num servidor com o global desligado a 010 seria registrada sobre linha fora da forma — e a sonda do boot,
+-- que herda o mesmo global, falha alto nesse servidor.
+-- RE-EXECUTÁVEL (D-F123): `ADD CONSTRAINT IF NOT EXISTS` — processo morto entre o ALTER e o registro em `_migrations` reaplica sem erro.
+-- ⚠️ F3 (MySQL 8): `IF NOT EXISTS` em CONSTRAINT é SÓ do MariaDB, como na 005 — a cadeia é revista se o motor mudar.
+-- O boot sonda o domínio (`assertEstablishmentCertificateCnpjFormEnforced`): '0', o texto vazio, a minúscula de um válido e letra no
+-- dígito verificador têm de ser recusados pelo CHECK de NOME certo, e o CNPJ canônico alfanumérico tem de ENTRAR (um CHECK de mesmo nome e
+-- expressão mais estreita, que o `IF NOT EXISTS` não troca, faria o upload do A1 alfanumérico cair).
+ALTER TABLE `tb_establishment_certificate`
+  ADD CONSTRAINT IF NOT EXISTS `ck_establishment_certificate_cnpj_form`
+  CHECK (`cnpj` IS NULL OR `cnpj` COLLATE utf8mb4_bin REGEXP '^[0-9A-Z]{12}[0-9]{2}$');
