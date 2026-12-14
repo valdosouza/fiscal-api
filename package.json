@@ -34,10 +34,6 @@
       "types": "./dist/merchandise-total.d.ts",
       "default": "./dist/merchandise-total.js"
     },
-    "./fields": {
-      "types": "./dist/fields.d.ts",
-      "default": "./dist/fields.js"
-    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -59,9 +55,6 @@
       ],
       "merchandise-total": [
         "dist/merchandise-total.d.ts"
-      ],
-      "fields": [
-        "dist/fields.d.ts"
       ]
     }
   },
