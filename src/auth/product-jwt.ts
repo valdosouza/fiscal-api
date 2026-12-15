@@ -26,8 +26,9 @@ export interface InstitutionPayload {
 export const SETES_INSTITUTION_ID = 1
 
 /*
- * D-AU3/D-AU19 (ACESSO.E2.P2): `isSuper`/`isAdmin` respondem sobre o PERFIL VIVO — o `role` que o `access.liveIdentity` põe no payload. O
- * verificador nunca copia o `role` do token (devolve `''`), então sobre a identidade crua do token a resposta é sempre `false`.
+ * D-AU3/D-AU19 (ACESSO.E2.P2): `isSuper`/`isAdmin` respondem sobre o PERFIL VIVO — o `role` que a sessão viva da `auth-api/access` (desde
+ * o 8.0.0, ACESSO.E2.P1) põe no payload. O verificador nunca copia o `role` do token (devolve `''`), então sobre a identidade crua do
+ * token a resposta é sempre `false`.
  */
 export function isSuper(p?: InstitutionPayload | null): boolean {
   return p?.institutionId === SETES_INSTITUTION_ID && p?.role === 'super'
@@ -231,7 +232,7 @@ export class ProductTokenVerifier {
     if (!ok) throw new ProductAuthError('Token sem a identidade da institution (token de seleção não serve aqui)', 'no_identity', safeKid(kid))
     if (!Number.isSafeInteger(payload.iat) || payload.iat <= 0) throw new ProductAuthError('Token sem o instante de emissão (iat)', 'invalid', safeKid(kid))
     return {
-      // `role: ''` = perfil AINDA NÃO LIDO: só a sessão viva (`access.liveIdentity`, o [check] do `productAuth`) o preenche; sobre este
+      // `role: ''` = perfil AINDA NÃO LIDO: só a sessão viva (a da `auth-api/access`, o [check] do `productAuth`) o preenche; sobre este
       // payload cru `isAdmin`/`isSuper` respondem `false` (token sem sessão viva nunca é admin). O campo sai do tipo na A3 (D-AU13)
       payload: { institutionId: payload.institutionId, userId: payload.userId, role: '', schemaName: payload.schemaName },
       iat: payload.iat,
@@ -253,9 +254,9 @@ const defaultAuthReject = authRejectLog()
  * Middleware de autenticação. [check] (opcional) confere a identidade contra o banco — a fonte de
  * fatos garante que o `schemaName` do token é o da institution (defesa em profundidade). [onReject] = o log da CLASSE de cada 401
  * (D-F157; nunca o token); um 401 do [check] é "identity_mismatch". O log nunca derruba a resposta.
- * Costura A1 da auth-api (D-UC9/D-AU3, 2026-10-31): o [check] pode DEVOLVER a identidade a usar — a SESSÃO viva (`access.sessionOf`)
- * devolve o payload com o PERFIL VIVO no `role` (o verificador o entrega VAZIO — o `role` do token, se vier, é ignorado: D-AU19); ele recebe
- * o `iat` do token (D-EA7: troca de senha revoga o token anterior).
+ * Costura A1 da auth-api (D-UC9/D-AU3, 2026-10-31): o [check] pode DEVOLVER a identidade a usar — a SESSÃO viva (a da `auth-api/access`,
+ * fora do núcleo desde o 8.0.0, ACESSO.E2.P1) devolve o payload com o PERFIL VIVO no `role` (o verificador o entrega VAZIO — o `role` do
+ * token, se vier, é ignorado: D-AU19); ele recebe o `iat` do token (D-EA7: troca de senha revoga o token anterior).
  */
 export function productAuth(verifier: ProductTokenVerifier, check?: (p: InstitutionPayload, iat: number) => Promise<void | InstitutionPayload>,
   onReject: (r: AuthReject) => void = defaultAuthReject) {

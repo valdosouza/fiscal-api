@@ -17,8 +17,8 @@ import { FederalIdFact, readFederalIdFact } from '../federal-id/federal-id'
  *  - POLÍTICAS do ERP pelas VIEWs que o setes-api publica (D-F32 — migration 065): interface do RAMO
  *    por pedido (`vw_order_interface`) e VIDA da nota (`vw_invoice_life`) — uma verdade só;
  *  - fuso do estabelecimento (config `time_zone`), cadeia de entidade e `tb_entity_tax`. O VEREDITO de acesso (privilégio,
- *    licença, perfil — D-F13/D-F14) SAIU daqui na costura A1 da auth-api (D-AU6, 2026-10-31): é a biblioteca `access/` (subpath
- *    `fiscal-api/access`), lendo a pilha de views publicada — sem número de privilégio no núcleo (D-PV49/D-PV53: verbo pelo NOME);
+ *    licença, perfil — D-F13/D-F14) SAIU daqui na costura A1 da auth-api (D-AU6, 2026-10-31) e, desde o 8.0.0 (ACESSO.E2.P1, D-AU40),
+ *    mora na `auth-api/access`, lendo a pilha de views publicada — sem número de privilégio no núcleo (D-PV49/D-PV53: verbo pelo NOME);
  *  - a TRAVA da nota (D-F31): `FOR UPDATE` na linha da `tb_invoice` + leitura travante COMPARTILHADA do
  *    último evento (regra 2 do PADROES §9) — a ÚNICA coisa que uma API fiscal faz no ERP além de ler.
  */
@@ -39,8 +39,9 @@ export function resetErpFactsCache(): void {
 
 /**
  * Defesa em profundidade sobre o JWT: institution ativa e com ESTE schema. A nfse-api trocou esta conferência pela SESSÃO viva
- * (`access.sessionOf` — vínculo, credencial e estabelecimento vivos + perfil vivo; D-UC9/D-AU3, costura A1); fica para quem ainda não
- * trocou (a nfe-api da NE-2) — a troca lá é item do roteiro da NE-2 (D-UC9 vale para toda API do produto).
+ * (a peça de acesso, desde o 8.0.0 na `auth-api/access`, ACESSO.E2.P1 — vínculo, credencial e estabelecimento vivos + perfil vivo;
+ * D-UC9/D-AU3, costura A1); fica para quem ainda não trocou (a nfe-api da NE-2) — a troca lá é item do roteiro da NE-2 (D-UC9 vale para
+ * toda API do produto).
  */
 export async function assertInstitutionSchema(q: Queryable, institutionId: number, schemaName: string): Promise<void> {
   assertSchema(schemaName)

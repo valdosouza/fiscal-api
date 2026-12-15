@@ -211,8 +211,9 @@ describe('(b) superfície — o núcleo reexporta POR NOME só o que já tinha; 
     for (const n of ['createStrictPool', 'installSessionInvariants', 'listMigrationFiles', 'assertAppliedMatchFiles', 'assertMigrationsUpToDate',
       'MIGRATIONS_TABLE_DDL', 'migrationsLockName', 'assertSafeIdentifier']) expect([n, core.includes(n)]).toEqual([n, false])
   })
-  it('o índice inteiro tem EXATAMENTE os nomes da 5.5.0 (e7a88be) mais os do FAMILIA.E5.P9 e do CNPJ.E3.P2 — nenhum sai, nada além disso entra', () => {
-    expect(Object.keys(require('../index')).sort()).toEqual([...INDEX_KEYS_5_5_0, ...INDEX_KEYS_FAMILIA_E5_P9, ...INDEX_KEYS_CNPJ_E3_P2].sort())
+  it('o índice inteiro tem EXATAMENTE os nomes da 5.5.0 (e7a88be) mais os do FAMILIA.E5.P9 e do CNPJ.E3.P2, menos o `access`, que saiu no ACESSO.E2.P1 — nada além disso entra ou sai', () => {
+    expect(Object.keys(require('../index')).sort()).toEqual([...INDEX_KEYS_5_5_0, ...INDEX_KEYS_FAMILIA_E5_P9, ...INDEX_KEYS_CNPJ_E3_P2]
+      .filter(k => !INDEX_KEYS_OUT_ACESSO_E2_P1.includes(k)).sort())
   })
 })
 
@@ -285,3 +286,5 @@ const INDEX_KEYS_FAMILIA_E5_P9: string[] = [
 
 // CNPJ.E3.P2 (D-CJ4; pacote 6.3.0): a sonda do boot do CHECK de forma do CNPJ do certificado (migration 010)
 const INDEX_KEYS_CNPJ_E3_P2: string[] = ['assertEstablishmentCertificateCnpjFormEnforced']
+// ACESSO.E2.P1 (D-AU40, D-AU43, versão MAIOR 8.0.0): a peça de acesso saiu do núcleo — o namespace `access` deixa o índice (mora na `auth-api/access`)
+const INDEX_KEYS_OUT_ACESSO_E2_P1: string[] = ['access']

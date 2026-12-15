@@ -19,6 +19,10 @@ const read = (f: string) => fs.readFileSync(f, 'utf8')
  * subpaths, nunca. CAMPOS.E1.P1 (D-CF6/D-CF10) aceitou `fiscal-api/fields` (a regra pura do motor de campos) em qualquer arquivo;
  * CAMPOS.E1.P2 (D-AU25, 7.0.0) o tirou do núcleo: a regra mora em `auth-api/fields` (D-CF10, auth-api:AUTH.E2.P4.T5), o setes-api trocou o
  * import (setes-api:AUTH.E7.P1) e `fiscal-api/fields` volta a ser recusado, como qualquer subpath que o núcleo não publica.
+ * ACESSO.E2.P1 (D-AU40, D-AU43, 8.0.0) tirou o `fiscal-api/access` do núcleo; a aceitação dele no adaptador fica como TRANSIÇÃO: a cerca lê
+ * o setes-api vivo, que ainda o importa no adaptador e compila contra o pacote 6.1.0 do `vendor/` dele, onde a D-AU43 o deixa até trocar o
+ * import. Quem barra o import num 8.x é o próprio pacote (TS2307 e ERR_PACKAGE_PATH_NOT_EXPORTED). A aceitação sai no passo do núcleo
+ * que vier depois da troca do setes-api.
  */
 const f2aSpecAllowed = (s: string): boolean => s.endsWith(': fiscal-api/reading') || s.endsWith(': fiscal-api/federal-id')
   || s.endsWith(': fiscal-api/ibscbs-assessment') || s.endsWith(': fiscal-api/merchandise-total')
@@ -105,21 +109,21 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
     const pkg = JSON.parse(read(path.resolve(SRC, '..', 'package.json')))
     // D-CJ2 (frente do CNPJ alfanumérico, 2026-10-15): o 2º subpath é a inscrição federal — peça PURA (sem banco), mesma forma de publicar
     // D-NE121 (NE-1b, 2026-10-17): o 3º subpath é a base de PDF — fora do índice principal e do `reading` (cerca `pdf-cerca.test.ts`)
-    // D-AU6 (costura A1 da auth-api, 2026-10-31): o 4º subpath é o LEITOR do veredito de acesso `fiscal-api/access` (pilha de views — nada de
-    // escrita; vira `auth-api/access` na A2)
+    // D-AU6 (costura A1 da auth-api, 2026-10-31): o 4º subpath foi o LEITOR do veredito de acesso `fiscal-api/access` (pilha de views — nada
+    // de escrita); ACESSO.E2.P1 (D-AU40, D-AU43, 2026-12-14, versão MAIOR 8.0.0) o tirou — o veredito mora em `auth-api/access`
     // D-IB128/D-IB129 (fase IBS/CBS, 2026-11-18): o 5º subpath é a opção de apuração do IBS/CBS — peça PURA (regra de leitura + contrato da view)
     // D-NE215 (NE-4, 2026-11-22 — FAMILIA.E5.P4.T2): o 6º subpath é a fórmula do vNF — peça PURA, lida pelo ERP (cunha) e pela nfe-api (confere)
     // D-CF6/D-CF10 (CAMPOS.E1.P1, 2026-12-02): o 7º subpath foi a regra pura do motor de campos; CAMPOS.E1.P2 (D-AU25, 2026-12-14, versão
     // MAIOR 7.0.0) o tirou — a regra mora em `auth-api/fields` (auth-api:AUTH.E2.P4.T5) e o setes-api já a importa de lá (setes-api:AUTH.E7.P1)
-    expect(Object.keys(pkg.exports).sort()).toEqual(['.', './access', './federal-id', './ibscbs-assessment', './merchandise-total', './package.json', './pdf', './reading'])
+    expect(Object.keys(pkg.exports).sort()).toEqual(['.', './federal-id', './ibscbs-assessment', './merchandise-total', './package.json', './pdf', './reading'])
     expect(pkg.exports['./fields']).toBeUndefined()
     expect(pkg.typesVersions['*'].fields).toBeUndefined()
     expect(pkg.exports['./merchandise-total']).toEqual({ types: './dist/merchandise-total.d.ts', default: './dist/merchandise-total.js' })
     expect(pkg.typesVersions['*']['merchandise-total']).toEqual(['dist/merchandise-total.d.ts'])
     expect(pkg.exports['./ibscbs-assessment']).toEqual({ types: './dist/ibscbs-assessment.d.ts', default: './dist/ibscbs-assessment.js' })
     expect(pkg.typesVersions['*']['ibscbs-assessment']).toEqual(['dist/ibscbs-assessment.d.ts'])
-    expect(pkg.exports['./access']).toEqual({ types: './dist/access.d.ts', default: './dist/access.js' })
-    expect(pkg.typesVersions['*'].access).toEqual(['dist/access.d.ts'])
+    expect(pkg.exports['./access']).toBeUndefined()
+    expect(pkg.typesVersions['*'].access).toBeUndefined()
     expect(pkg.exports['./reading']).toEqual({ types: './dist/reading.d.ts', default: './dist/reading.js' })
     expect(pkg.typesVersions['*'].reading).toEqual(['dist/reading.d.ts'])
     expect(pkg.exports['./federal-id']).toEqual({ types: './dist/federal-id.d.ts', default: './dist/federal-id.js' })
@@ -191,6 +195,18 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
     const inNamespace = (surface: object, n: string): boolean =>
       Object.values(surface).some(v => v !== null && typeof v === 'object' && n in (v as object))
     for (const n of ['resolveFields', 'missingClientRequired', 'fieldNameToCamel', 'CLIENT_REQUIRED_MESSAGE']) {
+      expect([n, n in barrel, n in reading, inNamespace(barrel, n), inNamespace(reading, n)]).toEqual([n, false, false, false, false])
+    }
+  })
+  // ACESSO.E2.P1 (D-AU40, D-AU43, versão MAIOR 8.0.0): a peça de acesso saiu do núcleo — o veredito mora em `auth-api/access`. Nada dela
+  // sobra: nem o fonte, nem a chave `access` no barril, nem um nome dela no barril ou no `reading`, no 1º nível ou num namespace (molde acima).
+  it('ACESSO.E2.P1 (D-AU40, D-AU43): o `access` saiu — nem fonte, nem a chave no barril, nem nome no barril ou no `reading`, nem num namespace deles', () => {
+    expect([fs.existsSync(path.join(SRC, 'access.ts')), fs.existsSync(path.join(SRC, 'access'))]).toEqual([false, false])
+    expect('access' in barrel).toBe(false)
+    const inNamespace = (surface: object, n: string): boolean =>
+      Object.values(surface).some(v => v !== null && typeof v === 'object' && n in (v as object))
+    for (const n of ['ACCESS_VIEWS', 'INTERFACE_KEY_FORM', 'PRIVILEGE_NAMES', 'accessRows', 'accessVerdict', 'assertSessionViewReadable',
+      'grantedKeys', 'iatAsUtcDatetime', 'isPrivilegeName', 'licensedKeys', 'liveIdentity', 'reachableKeys', 'sessionOf']) {
       expect([n, n in barrel, n in reading, inNamespace(barrel, n), inNamespace(reading, n)]).toEqual([n, false, false, false, false])
     }
   })

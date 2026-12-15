@@ -107,7 +107,7 @@ describe('JWT do produto (D-F13) — RS256 só com a chave PÚBLICA', () => {
     expect(p).toEqual({ ...claims, role: '' })
     expect(isAdmin(p)).toBe(false)              // o 'admin' do token não concede nada (ACESSO.E2.P2)
     expect(isSuper(p)).toBe(false)
-    // o perfil VIVO (o que `access.liveIdentity` põe no `role`) segue a mesma regra do setes-api
+    // o perfil VIVO (o que a sessão viva da `auth-api/access` põe no `role`) segue a mesma regra do setes-api
     expect(isAdmin({ ...p, role: 'admin' })).toBe(true)
     expect(isSuper({ ...p, role: 'super' })).toBe(true)
     expect(isSuper({ ...p, institutionId: 2, role: 'super' })).toBe(false)

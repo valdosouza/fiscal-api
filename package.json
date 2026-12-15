@@ -22,10 +22,6 @@
       "types": "./dist/pdf.d.ts",
       "default": "./dist/pdf.js"
     },
-    "./access": {
-      "types": "./dist/access.d.ts",
-      "default": "./dist/access.js"
-    },
     "./ibscbs-assessment": {
       "types": "./dist/ibscbs-assessment.d.ts",
       "default": "./dist/ibscbs-assessment.js"
@@ -46,9 +42,6 @@
       ],
       "pdf": [
         "dist/pdf.d.ts"
-      ],
-      "access": [
-        "dist/access.d.ts"
       ],
       "ibscbs-assessment": [
         "dist/ibscbs-assessment.d.ts"

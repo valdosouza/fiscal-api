@@ -51,6 +51,9 @@ O núcleo guarda o que é COMUM às famílias:
 - Não guarda o **motor de campos**: a regra pura (catálogo técnico × ajuste do cliente e a conferência do salvar — não é fiscal) morou no
   subpath `fiscal-api/fields` de 5.4.0 a 6.3.0 (CAMPOS.E1.P1, D-CF6/D-CF10) e saiu no 7.0.0 (CAMPOS.E1.P2, D-AU25): mora em
   `auth-api/fields`, sem mudar a forma, e o setes-api a importa de lá.
+- Não guarda o **veredito de acesso**: o leitor (sessão viva, veredito, alcance e licença, sobre a pilha de views publicada) morou no
+  núcleo desde a costura A1 (ACESSO.E1.P1, cb7e546), no barril (`access`) e no subpath `fiscal-api/access`, e saiu no 8.0.0
+  (ACESSO.E2.P1, D-AU40): mora em `auth-api/access`.
 
 ## Regras inegociáveis
 

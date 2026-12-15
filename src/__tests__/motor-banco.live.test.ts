@@ -2,8 +2,9 @@
 // prompt_apis_fiscais_isoladas.md). Suíte AO VIVO: só roda com FISCAL_ENGINE_LIVE=1 (o `npm test` e o pack-release a pulam).
 //
 // Credencial: a do DONO (cria banco e usuário descartáveis) — DB_HOST/DB_PORT/DB_USER/DB_PASSWORD do ambiente ou do arquivo apontado por
-// FISCAL_ENGINE_ENV_FILE. Opcional: FISCAL_ENGINE_SERVICE_USER/FISCAL_ENGINE_SERVICE_PASSWORD (+ FISCAL_ENGINE_ERP_SCHEMA) conferem as
-// views REAIS do ERP com o GRANT do serviço.
+// FISCAL_ENGINE_ENV_FILE. Opcional: FISCAL_ENGINE_SERVICE_USER/FISCAL_ENGINE_SERVICE_PASSWORD com FISCAL_ENGINE_ERP_SCHEMA (os dois; sem o
+// schema o teste é pulado) conferem as views REAIS do ERP com o GRANT do serviço. A conferência da `vw_user_link` (a sessão viva) saiu com
+// a peça de acesso no 8.0.0 (ACESSO.E2.P1, D-AU40): mora na `auth-api/access`.
 //
 // Tudo é DESCARTÁVEL e apagado no fim: banco `fiscal_eng_<hex>`, "ERP" `fiscal_eng_<hex>_erp`, "central" `fiscal_eng_<hex>_central` e o
 // usuário `fiscal_eng_<hex>`. Nunca `setes_*` (o SCHEMA_RE dos serviços varre esse prefixo) nem `fiscal_api_adv*` (a nfse-api apaga as
@@ -32,7 +33,6 @@ import {
   assertIssuerModelDomainEnforced, assertIssuerEnvironmentDomainEnforced, assertEstablishmentCertificateCnpjFormEnforced,
 } from '../establishment/establishment.repository'
 import { isCheckViolationOf } from '../db/check'
-import { assertSessionViewReadable } from '../access/access'
 import { ISSUER_VIEW, issuerViewQuery, readIssuerView, assertIssuerViewReadable } from '../establishment/issuer-view'
 import { mapServiceAuthorityIbscbs } from '../voice/families/service-authority-ibscbs'
 import { invoiceRef } from '../ref/invoice-ref'
@@ -443,17 +443,15 @@ d('DEPLOY.E1.P2 — o núcleo no motor real do banco', () => {
 
     const svcUser = env('FISCAL_ENGINE_SERVICE_USER')
     const erpSchema = env('FISCAL_ENGINE_ERP_SCHEMA')
-    ;(svcUser ? it : it.skip)('views REAIS do ERP respondem com o usuário do serviço (opcional: FISCAL_ENGINE_SERVICE_* e _ERP_SCHEMA)', async () => {
+    ;(svcUser && erpSchema ? it : it.skip)('views REAIS do ERP respondem com o usuário do serviço (opcional: FISCAL_ENGINE_SERVICE_* com FISCAL_ENGINE_ERP_SCHEMA, os dois)', async () => {
+      const schema = erpSchema ?? ''
+      if (!/^setes_[a-z0-9_]+$/.test(schema)) throw new Error(`FISCAL_ENGINE_ERP_SCHEMA inválido: ${schema}`)
       const c = await mysql.createConnection({ host: owner.host, port: owner.port, user: svcUser, password: env('FISCAL_ENGINE_SERVICE_PASSWORD') ?? '' })
       try {
-        await expect(assertSessionViewReadable(c)).resolves.toBe('ok')
-        if (erpSchema) {
-          if (!/^setes_[a-z0-9_]+$/.test(erpSchema)) throw new Error(`FISCAL_ENGINE_ERP_SCHEMA inválido: ${erpSchema}`)
-          await c.query(`SELECT tb_invoice_id, invoice_deleted, life_event, last_event, last_kind FROM \`${erpSchema}\`.vw_invoice_life LIMIT 0`)
-          await c.query(`SELECT interface_key FROM \`${erpSchema}\`.vw_order_interface LIMIT 0`)
-        }
+        await c.query(`SELECT tb_invoice_id, invoice_deleted, life_event, last_event, last_kind FROM \`${schema}\`.vw_invoice_life LIMIT 0`)
+        await c.query(`SELECT interface_key FROM \`${schema}\`.vw_order_interface LIMIT 0`)
       } finally { await c.end() }
-      report.realViews = erpSchema ? `vw_user_link + ${erpSchema}.vw_invoice_life/vw_order_interface` : 'vw_user_link'
+      report.realViews = `${schema}.vw_invoice_life/vw_order_interface`
     })
   })
 

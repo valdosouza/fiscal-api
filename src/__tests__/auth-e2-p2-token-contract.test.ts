@@ -1,7 +1,8 @@
 /// <reference types="jest" />
 // fiscal-api:ACESSO.E2.P2 (D-AU3, D-AU16, D-AU19 — `Vault/prompts/prompt_frente_auth_api.md` §5; ficha
 // `Vault/projetos/fiscal-api/SUBJECT/ACESSO/ficha-acesso-e2-p2-token-sem-role.md`): o verificador do núcleo aceita o token da auth-api SEM
-// `role` e o do setes-api COM `role` ("tolerado e IGNORADO"); "admin"/"super" só do PERFIL VIVO (`access.liveIdentity`). A prova é contra
+// `role` e o do setes-api COM `role` ("tolerado e IGNORADO"); "admin"/"super" só do PERFIL VIVO (a sessão viva da `auth-api/access`; desde o
+// 8.0.0 fora do núcleo, ACESSO.E2.P1 — aqui por dublê do [check]). A prova é contra
 // o VETOR DE CONTRATO publicado pela auth-api (`auth-api/contract/token-vector.json` — par de chaves SÓ DE TESTE, nunca em produção), com
 // o `kid` dela entrando pela lista `JWT_PUBLIC_KEYS` ao lado de uma chave "do setes-api" (a rotação que já existe — D-AU16).
 // O vetor é lido de `AUTH_API_DIR` (padrão: a pasta irmã `auth-api` do workspace); não achado = REPROVA (molde `setes-api-dir.ts`: a cerca
@@ -12,7 +13,7 @@ import path from 'path'
 import { generateKeyPairSync } from 'crypto'
 import jwt from 'jsonwebtoken'
 import { ProductTokenVerifier, ProductAuthError, productAuth, isAdmin, isSuper, InstitutionPayload } from '../auth/product-jwt'
-import { liveIdentity } from '../access/access'
+import { HttpError } from '../errors/http-error'
 import { WORKSPACE } from './setes-api-dir'
 
 const AUTH_API_DIR = path.resolve(process.env.AUTH_API_DIR ?? path.join(WORKSPACE, 'auth-api'))
@@ -113,7 +114,7 @@ describe('vetor de contrato da auth-api (D-AU19) — a chave e o `kid` dela pela
   })
 })
 
-describe('productAuth — admin só do perfil VIVO (`access.liveIdentity`), nunca do token cru', () => {
+describe('productAuth — admin só do perfil VIVO (a sessão viva da `auth-api/access`, aqui por dublê do [check]), nunca do token cru', () => {
   async function through(token: string, check?: (p: InstitutionPayload, iat: number) => Promise<void | InstitutionPayload>) {
     const mw = productAuth(verifier, check, () => { /* log do 401 fora do teste */ })
     const res: any = { status: jest.fn(function (this: any) { return this }), json: jest.fn() }
@@ -122,8 +123,18 @@ describe('productAuth — admin só do perfil VIVO (`access.liveIdentity`), nunc
     await mw(req, res, next)
     return { req, next, status: res.status.mock.calls[0]?.[0] }
   }
-  /** O banco com a sessão viva: `vw_user_link` responde o perfil pedido. */
-  const liveDb = (profile: string) => ({ query: jest.fn(async () => [[{ profile, vendor: 'N' }], []]) }) as any
+  /** Dublê do [check] (a sessão viva): devolve o payload com o perfil pedido, ou lança 401 SESSION_REVOKED (`null`); guarda o que recebeu. */
+  function liveCheck(profile: string | null) {
+    const seen: [InstitutionPayload, number][] = []
+    const check = async (p: InstitutionPayload, iat: number): Promise<InstitutionPayload> => {
+      seen.push([p, iat])
+      if (profile === null) {
+        throw new HttpError(401, 'O acesso deste usuário a este estabelecimento não vale mais — entre de novo', undefined, 'SESSION_REVOKED')
+      }
+      return { ...p, role: profile }
+    }
+    return { seen, check }
+  }
 
   it('SEM sessão viva (productAuth sem check): o token com role "super" passa a identidade, mas não é admin nem super', async () => {
     const r = await through(vector.cases.final_com_role_legado.token)
@@ -138,19 +149,19 @@ describe('productAuth — admin só do perfil VIVO (`access.liveIdentity`), nunc
     ['final_sem_role', 'super', true, true],
     ['final_com_role_legado', 'user', false, false],      // o 'super' do token não sobrevive ao perfil vivo 'user'
   ] as const)('%s com perfil vivo %s → isAdmin %s, isSuper %s', async (kase, profile, admin, sup) => {
-    const db = liveDb(profile)
-    const r = await through(vector.cases[kase].token, (p, iat) => liveIdentity(db, p, iat))
+    const live = liveCheck(profile)
+    const r = await through(vector.cases[kase].token, live.check)
     expect(r.next).toHaveBeenCalledWith()
     expect(r.req.institution).toEqual({ ...WHO, role: profile })
     expect(isAdmin(r.req.institution)).toBe(admin)
     expect(isSuper(r.req.institution)).toBe(sup)
     // a sessão foi lida com a identidade e o iat do TOKEN
-    expect(db.query.mock.calls[0][1]).toEqual([WHO.userId, WHO.institutionId, WHO.schemaName, expect.any(String)])
+    expect(live.seen).toEqual([[{ ...WHO, role: '' }, vector.iat]])
   })
 
   it('sessão que não vale mais → 401 SESSION_REVOKED, a rota não roda (o token sozinho nunca basta)', async () => {
-    const db = { query: jest.fn(async () => [[], []]) } as any
-    const r = await through(vector.cases.final_sem_role.token, (p, iat) => liveIdentity(db, p, iat))
+    const live = liveCheck(null)
+    const r = await through(vector.cases.final_sem_role.token, live.check)
     expect(r.status).toBe(401)
     expect(r.next).not.toHaveBeenCalled()
   })
