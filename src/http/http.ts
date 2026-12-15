@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto'
 import type { Request, Response, NextFunction, RequestHandler } from 'express'
-import { HttpError } from '../errors/http-error'
+import { houseHttpErrorOf } from '../errors/house-http-error'
 import { ErrorCodes, ErrorCatalog } from '../errors/error-codes'
 import { contentionToHttpError } from '../db/tx'
 import { logger } from '../log/logger'
@@ -22,11 +22,13 @@ export function newCrashRef(): string {
 }
 
 export function sendError(res: Response, err: unknown, ctx: string): void {
-  if (err instanceof HttpError) {
-    res.status(err.statusCode).json({
-      error: err.message,
-      ...(err.code ? { code: err.code } : {}),
-      ...(err.fields ? { fields: err.fields } : {}),
+  // o erro da casa pela FORMA (D-AU44): o da `auth-api/access` (outra classe, mesma forma) mantém status, código e campos
+  const house = houseHttpErrorOf(err)
+  if (house) {
+    res.status(house.statusCode).json({
+      error: house.message,
+      ...(house.code ? { code: house.code } : {}),
+      ...(house.fields ? { fields: house.fields } : {}),
     })
     return
   }

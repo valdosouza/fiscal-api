@@ -2,6 +2,7 @@ import fs from 'fs'
 import jwt, { JwtHeader } from 'jsonwebtoken'
 import type { Request, Response, NextFunction } from 'express'
 import { HttpError } from '../errors/http-error'
+import { houseHttpErrorOf } from '../errors/house-http-error'
 import { ErrorCodes } from '../errors/error-codes'
 import { SCHEMA_RE } from '../db/schema'
 import { logger as defaultLogger, Logger } from '../log/logger'
@@ -272,7 +273,9 @@ export function productAuth(verifier: ProductTokenVerifier, check?: (p: Institut
         try {
           payload = (await check(payload, verified.iat)) ?? payload
         } catch (e) {
-          if (e instanceof HttpError) throw e
+          // o erro da casa pela FORMA (D-AU44): o da `auth-api/access` (outra classe) mantém o status e o código, como o do núcleo
+          const house = houseHttpErrorOf(e)
+          if (house) throw house
           // a sessão viva não pôde ser LIDA (banco fora — gate adversarial da costura A1): 503 SESSION_UNAVAILABLE, fechado e sem
           // derrubar o login no app (o 500 do `next(err)` dizia "erro interno"); a causa vai ao log, nunca à resposta
           try { defaultLogger.error('Sessão viva não pôde ser lida', { message: e instanceof Error ? e.message : String(e) }) } catch { /* o log nunca derruba */ }
@@ -282,19 +285,20 @@ export function productAuth(verifier: ProductTokenVerifier, check?: (p: Institut
       ;(req as any).institution = payload
       next()
     } catch (err) {
-      if (err instanceof HttpError && err.statusCode === 401) {
+      const house = houseHttpErrorOf(err)
+      if (house && house.statusCode === 401) {
         try {
           onReject({
-            authClass: err instanceof ProductAuthError ? err.authClass : 'identity_mismatch',
-            kid: err instanceof ProductAuthError ? err.kid : undefined,
-            alg: err instanceof ProductAuthError ? err.alg : undefined,
+            authClass: house instanceof ProductAuthError ? house.authClass : 'identity_mismatch',
+            kid: house instanceof ProductAuthError ? house.kid : undefined,
+            alg: house instanceof ProductAuthError ? house.alg : undefined,
             institutionId: payload?.institutionId,
             route: `${req.method} ${req.baseUrl ?? ''}${req.path ?? ''}`,
           })
         } catch { /* o log nunca derruba a resposta */ }
       }
-      if (err instanceof HttpError) {
-        res.status(err.statusCode).json({ error: err.message, ...(err.code ? { code: err.code } : {}) })
+      if (house) {
+        res.status(house.statusCode).json({ error: house.message, ...(house.code ? { code: house.code } : {}) })
         return
       }
       next(err)
