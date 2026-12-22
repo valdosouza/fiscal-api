@@ -102,8 +102,8 @@ export * from './numbering/voided-ranges'
 export * from './numbering/number-sequence'
 
 // VALORES DE IBS/CBS DO FISCO na NFS-e (fase IBS/CBS — D-IB124…D-IB126): dado do fisco gravado uma vez, NÃO é voz — peça da família de
-// serviço, fora do catálogo da voz e de `fiscal-api/reading` até o 1º leitor (a conferência dos títulos no setes-api — D-IB125, junto do
-// GRANT da view); a nfse-api (dona da view, migration 008) confere a view no boot por ela
+// serviço, fora do catálogo da voz; publicada em `fiscal-api/reading` no 8.1.0 (IBS.E1.P3, D-IB125/D-IB146: o 1º leitor é a conferência
+// dos títulos no setes-api), com o SQL cru e a lista de colunas só aqui; a nfse-api (dona da view, migration 008) confere a view no boot por ela
 export * from './voice/families/service-authority-ibscbs'
 
 // OPÇÃO DE APURAÇÃO DO IBS/CBS do estabelecimento (fase IBS/CBS — D-IB127…D-IB129): leitor da view `vw_establishment_ibscbs_assessment`

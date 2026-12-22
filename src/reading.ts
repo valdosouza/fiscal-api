@@ -27,6 +27,12 @@
  * sequência só com o aceite (D-NE301; quem copia é o ERP web, D-NE259). A peça das faixas retiradas segue como está; o SQL cru da nova (`voidedRangesSelect`/
  * `voidedRangesQuery`) fica FORA, no barrel (F2A1-04).
  *
+ * IBS.E1.P3 (D-IB125, D-IB146; pacote 8.1.0): entram os VALORES DE IBS/CBS DO FISCO na NFS-e (`voice/families/service-authority-ibscbs` —
+ * a view, o mapa, a leitura, a linha da vigente e a conferência de boot), na janela do 1º leitor real (a conferência dos títulos no
+ * setes-api, `setes-api:IBS.E9.P2`). O SQL cru (`serviceAuthorityIbscbsSelect`/`serviceAuthorityIbscbsQuery`) e a lista de colunas
+ * (`SERVICE_AUTHORITY_IBSCBS_COLUMNS`) ficam FORA, no barrel (F2A1-04; a lista pode entrar depois sem versão maior). A peça segue fora do
+ * índice das famílias e do catálogo `VOICE_READINGS` (não é voz). O GRANT da view é de um passo da nfse-api (P-134).
+ *
  * CERCA (`ne1a-superficie.test.ts`): a lista daqui = o que os módulos exportam MENOS a lista de fora (export novo num módulo quebra a cerca até
  * alguém decidir se entra); nada do lado de escrita aparece nela; o setes-api só importa `fiscal-api/reading`.
  */
@@ -57,3 +63,8 @@ export { VOIDED_RANGES_VIEW, mapVoidedRange, readVoidedRanges, assertVoidedRange
 export type { VoidedRange } from './numbering/voided-ranges'
 export { ISSUER_VIEW, mapIssuerView, readIssuerView, assertIssuerViewReadable } from './establishment/issuer-view'
 export type { IssuerView, IssuerViewScope } from './establishment/issuer-view'
+export {
+  SERVICE_AUTHORITY_IBSCBS_VIEW, mapServiceAuthorityIbscbs, readServiceAuthorityIbscbs, serviceAuthorityIbscbsOf,
+  assertServiceAuthorityIbscbsViewReadable,
+} from './voice/families/service-authority-ibscbs'
+export type { ServiceAuthorityIbscbs, ServiceAuthorityIbscbsAsked } from './voice/families/service-authority-ibscbs'

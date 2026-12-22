@@ -52,7 +52,9 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
       '{} ./numbering/withdrawn-ranges', 'type ./numbering/withdrawn-ranges',
       // FAMILIA.E5.P9 (PM-14, NFE-API#9): + as faixas inutilizadas que o fisco aceitou (lista explícita; o SQL cru fica fora)
       '{} ./numbering/voided-ranges', 'type ./numbering/voided-ranges',
-      '{} ./establishment/issuer-view', 'type ./establishment/issuer-view'])
+      '{} ./establishment/issuer-view', 'type ./establishment/issuer-view',
+      // IBS.E1.P3 (D-IB125, D-IB146): + os valores de IBS/CBS do fisco na NFS-e (lista explícita; o SQL cru e as colunas ficam fora)
+      '{} ./voice/families/service-authority-ibscbs', 'type ./voice/families/service-authority-ibscbs'])
     // e esses módulos não puxam o lado de escrita por dentro (só a peça do conjunto imutável fora deles)
     const imports = (rel: string) => [...read(path.join(SRC, rel)).matchAll(/from '([^']+)'/g)].map(m => m[1])
     const ALLOWED: Record<string, string[]> = {
@@ -72,6 +74,8 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
       'numbering/voided-ranges.ts': ['./withdrawn-ranges', '../establishment/issuer-models', '../voice/kinds', '../voice/family-reader'],
       'establishment/issuer-view.ts': ['./issuer-models', '../voice/kinds', '../voice/family-reader'],
       'establishment/issuer-models.ts': ['../ref/invoice-ref'],
+      // IBS.E1.P3: a peça dos valores do fisco — a referência da nota, a projeção comum e o TIPO do driver
+      'voice/families/service-authority-ibscbs.ts': ['../../ref/invoice-ref', '../reading', '../family-reader'],
     }
     for (const [rel, ok] of Object.entries(ALLOWED)) expect([rel, imports(rel).filter(i => !ok.includes(i))]).toEqual([rel, []])
   })
@@ -86,7 +90,10 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
       // FAMILIA.E5.P3 (janela da NE-6): a leitura da NF-e, as faixas retiradas e a habilitação (o número do 55 nasce na nfe-api — D-NE257)
       'MERCHANDISE_VOICE_READING', 'readWithdrawnRanges', 'assertWithdrawnRangesViewReadable', 'readIssuerView', 'assertIssuerViewReadable',
       // FAMILIA.E5.P9: as faixas inutilizadas que o fisco aceitou (o ERP web copia — D-NE259)
-      'VOIDED_RANGES_VIEW', 'mapVoidedRange', 'readVoidedRanges', 'assertVoidedRangesViewReadable']) {
+      'VOIDED_RANGES_VIEW', 'mapVoidedRange', 'readVoidedRanges', 'assertVoidedRangesViewReadable',
+      // IBS.E1.P3: os valores de IBS/CBS do fisco na NFS-e (o 1º leitor é a conferência dos títulos no setes-api — D-IB146)
+      'SERVICE_AUTHORITY_IBSCBS_VIEW', 'mapServiceAuthorityIbscbs', 'readServiceAuthorityIbscbs', 'serviceAuthorityIbscbsOf',
+      'assertServiceAuthorityIbscbsViewReadable']) {
       expect([n, n in reading]).toEqual([n, true])
     }
     // D-NE66 (b) (executada na F2a): o SQL cru da view deixou de ser caminho PÚBLICO — nem a superfície nem o barrel o exportam
@@ -97,9 +104,12 @@ describe('D-NE77 — a superfície de LEITURA `fiscal-api/reading`', () => {
     const OUT = ['familyViewSelect', 'transmissionViewSelect', 'reconfirmationProven', 'assertOneInvoiceLife',
       'withdrawnRangesSelect', 'withdrawnRangesQuery', 'issuerViewSelect', 'issuerViewQuery',
       // FAMILIA.E5.P9: o SQL cru da peça das faixas inutilizadas aceitas
-      'voidedRangesSelect', 'voidedRangesQuery']
+      'voidedRangesSelect', 'voidedRangesQuery',
+      // IBS.E1.P3: o SQL cru e a lista de colunas da peça dos valores do fisco
+      'serviceAuthorityIbscbsSelect', 'serviceAuthorityIbscbsQuery', 'SERVICE_AUTHORITY_IBSCBS_COLUMNS']
     const mods = await Promise.all(['../voice/kinds', '../voice/reading', '../voice/family-reader', '../voice/families/service', '../voice/families',
-      '../voice/families/merchandise', '../ref/invoice-ref', '../numbering/withdrawn-ranges', '../numbering/voided-ranges', '../establishment/issuer-view']
+      '../voice/families/merchandise', '../ref/invoice-ref', '../numbering/withdrawn-ranges', '../numbering/voided-ranges', '../establishment/issuer-view',
+      '../voice/families/service-authority-ibscbs']
       .map(m => import(m)))
     const expected = [...new Set(mods.flatMap(m => Object.keys(m)))].filter(n => !OUT.includes(n)).sort()
     expect(Object.keys(reading).sort()).toEqual(expected)

@@ -181,16 +181,24 @@ describe('boot e superfície', () => {
     await expect(assertServiceAuthorityIbscbsViewReadable(bad({}), 'fiscal_api')).rejects.toThrow(/\(erro\)/)
     await expect(assertServiceAuthorityIbscbsViewReadable(q, 'fiscal_api; DROP')).rejects.toThrow(/Banco fiscal inválido/)   // erro de quem chama, com a mensagem dele
   })
-  it('D-IB125: a peça sai pelo barrel e NADA dela sai por `fiscal-api/reading` até o 1º leitor', () => {
-    for (const n of NAMES) expect([n, n in barrel, n in reading]).toEqual([n, true, false])
-    // nem pelo índice das famílias (a superfície faz `export *` dele) nem pelo catálogo da voz (catálogo de views de TENTATIVAS)
-    // nenhum módulo que a superfície re-exporta (a lista de `ne1a-superficie.test.ts`) cita a peça — nem por `export type`, que não deixa nome em execução
-    for (const rel of ['reading.ts', 'voice/kinds.ts', 'voice/reading.ts', 'voice/family-reader.ts', 'voice/view-query.ts', 'voice/families/service.ts',
+  it('IBS.E1.P3 (D-IB125, D-IB146): a peça sai por `fiscal-api/reading` (a view, o mapa, a leitura, a vigente, a conferência de boot); o SQL cru e as colunas só pelo barrel', () => {
+    const PUBLISHED = ['SERVICE_AUTHORITY_IBSCBS_VIEW', 'mapServiceAuthorityIbscbs', 'readServiceAuthorityIbscbs', 'serviceAuthorityIbscbsOf',
+      'assertServiceAuthorityIbscbsViewReadable']
+    const OUTSIDE = ['serviceAuthorityIbscbsSelect', 'serviceAuthorityIbscbsQuery', 'SERVICE_AUTHORITY_IBSCBS_COLUMNS']
+    expect([...PUBLISHED, ...OUTSIDE].sort()).toEqual([...NAMES].sort())
+    for (const n of PUBLISHED) expect([n, n in barrel, n in reading]).toEqual([n, true, true])
+    for (const n of OUTSIDE) expect([n, n in barrel, n in reading]).toEqual([n, true, false])
+    expect(Object.keys(reading).filter(n => /ibscbs/i.test(n)).sort()).toEqual([...PUBLISHED].sort())
+    // é a MESMA ligação (nada de cópia na superfície)
+    expect((reading as any).readServiceAuthorityIbscbs).toBe((barrel as any).readServiceAuthorityIbscbs)
+    // não é voz: nem pelo índice das famílias (a superfície faz `export *` dele) nem pelo catálogo da voz (views de TENTATIVAS); dos módulos
+    // que a superfície re-exporta, só `reading.ts` cita a peça
+    for (const rel of ['voice/kinds.ts', 'voice/reading.ts', 'voice/family-reader.ts', 'voice/view-query.ts', 'voice/families/service.ts',
       'voice/families/index.ts', 'ref/invoice-ref.ts']) {
       expect([rel, /service-authority-ibscbs|ServiceAuthorityIbscbs/.test(fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8'))]).toEqual([rel, false])
     }
+    expect(fs.readFileSync(path.resolve(__dirname, '..', 'reading.ts'), 'utf8')).toMatch(/from '\.\/voice\/families\/service-authority-ibscbs'/)
     expect(Object.values(barrel.VOICE_READINGS).map(r => r!.transmissionView)).not.toContain(SERVICE_AUTHORITY_IBSCBS_VIEW)
-    expect(Object.keys(reading).filter(n => /ibscbs/i.test(n))).toEqual([])
   })
   it('a peça só importa a referência da nota, a projeção comum, o SQL interno e o tipo do driver — e só lê a VIEW publicada, nunca a tabela', () => {
     const code = fs.readFileSync(path.resolve(__dirname, '..', 'voice', 'families', 'service-authority-ibscbs.ts'), 'utf8')
@@ -282,5 +290,17 @@ describe('gates de 2026-11-17 (socrático 0,84 · adversarial 0,86, sem HIGH) �
     for (const v of ['10.00\n', '\n10.00', 'abc\n10.00', '10.00\r\n', '10.00 ', '１０.００']) {
       expect(() => mapServiceAuthorityIbscbs(line({ totalInvoiceValue: v }), ASKED)).toThrow(/fora do texto decimal canônico/)
     }
+  })
+})
+
+describe('gates de 2026-12-22 (IBS.E1.P3 — socrático 0,90 · adversarial 0,90, sem HIGH) — os achados viram regressão', () => {
+  it('L1: os TIPOS publicados são uma lista fechada — `Object.keys` não enxerga tipo; a linha `export type` da peça em `reading.ts` e os tipos que a peça exporta', () => {
+    const surface = fs.readFileSync(path.resolve(__dirname, '..', 'reading.ts'), 'utf8')
+    const lines = [...surface.matchAll(/export type \{([^}]*)\} from '\.\/voice\/families\/service-authority-ibscbs'/g)].map(m => m[1].split(',').map(n => n.trim()).filter(Boolean).sort())
+    expect(lines).toEqual([['ServiceAuthorityIbscbs', 'ServiceAuthorityIbscbsAsked']])
+    // um tipo NOVO na peça obriga a decidir se entra (o `ServiceAuthorityIbscbsColumn` fica fora, com a lista de colunas)
+    const piece = fs.readFileSync(path.resolve(__dirname, '..', 'voice', 'families', 'service-authority-ibscbs.ts'), 'utf8')
+    const types = [...piece.matchAll(/^export (?:type|interface) (\w+)/gm)].map(m => m[1]).sort()
+    expect(types).toEqual(['ServiceAuthorityIbscbs', 'ServiceAuthorityIbscbsAsked', 'ServiceAuthorityIbscbsColumn'])
   })
 })

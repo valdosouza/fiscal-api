@@ -29,11 +29,11 @@ import type { ReadQueryable } from '../family-reader'
  * grava tudo ou nada — fato V6 do §15.1: é o caso do Simples com IBS/CBS no DAS quando o leiaute dele existir). Quem consome mostra
  * "não conferido", nunca "confere" nem "o fisco não mandou nada".
  *
- * CONTRATO PROVISÓRIO (D-IB125, Valdo 2026-11-16, "Agora, sem publicar"): a peça fica SÓ no barrel (`fiscal-api`), FORA de
- * `fiscal-api/reading` e sem GRANT, até o 1º leitor real (a conferência dos títulos no setes-api — D-IB12; `fiscal-api:IBS.E1.P3`) — e
- * também porque a pergunta do §15.5-1 (o que gravar quando falta `vIBSTot` ou `vCBS`) está ABERTA e pode mudar o tipo dos três campos:
- * conferir o §15.5 antes de publicar. Por isso NÃO é re-exportada por `voice/families/index.ts` (a superfície faz `export *` dele) nem
- * entra no catálogo `VOICE_READINGS` (catálogo de views de TENTATIVAS).
+ * CONTRATO PUBLICADO (IBS.E1.P3, pacote 8.1.0 — D-IB125, D-IB146): a view, o mapa, a leitura, a linha da vigente e a conferência de boot
+ * saem por `fiscal-api/reading` para o 1º leitor real (a conferência dos títulos no setes-api — D-IB12); o SQL cru e a lista de colunas
+ * ficam só no barrel (`fiscal-api`, F2A1-04). Publicado, o tipo dos três campos é contrato: a pergunta do §15.5-1 (o que gravar quando
+ * falta `vIBSTot` ou `vCBS`), se mudar esse tipo, é versão MAIOR. A peça segue SEM re-exportação por `voice/families/index.ts` (a
+ * superfície faz `export *` dele) e fora do catálogo `VOICE_READINGS` (catálogo de views de TENTATIVAS).
  *
  * A VIGENTE não é escolhida aqui nem na view: é a do `currentOf` (uma regra só — D-N26); `serviceAuthorityIbscbsOf` só pega a linha dela.
  * LIMITE CONHECIDO: vida com duas tentativas registradas e valores só na mais antiga → a vigente sai sem valores (a tela "No fisco" da
@@ -237,8 +237,8 @@ export function serviceAuthorityIbscbsOf(
 }
 
 /**
- * Boot de quem lê os valores (a nfse-api, dona da view, a partir do passo `nfse-api:IBS.E4.P1`; o setes-api quando virar leitor —
- * D-IB125): a view responde ao SELECT publicado com TODAS as colunas. Falta de view, coluna ou GRANT = falha ALTO no boot, nunca 500 na
+ * Boot de quem lê os valores (a nfse-api, dona da view, a partir do passo `nfse-api:IBS.E4.P1`; o setes-api na conferência dos títulos,
+ * `setes-api:IBS.E9.P2` — D-IB125, D-IB146): a view responde ao SELECT publicado com TODAS as colunas. Falta de view, coluna ou GRANT = falha ALTO no boot, nunca 500 na
  * 1ª leitura (molde da D-F113). Nenhum boot chama isto sozinho: quem lê é quem confere.
  */
 export async function assertServiceAuthorityIbscbsViewReadable(q: ReadQueryable, db: string): Promise<void> {
